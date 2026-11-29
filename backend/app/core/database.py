@@ -51,8 +51,9 @@ async def init_db():
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
         # Create all defined SQLAlchemy tables (users, conversations, messages, settings, etc.)
         await conn.run_sync(Base.metadata.create_all)
+        default_model_sql = settings.DEFAULT_MODEL.replace("'", "''")
         # Safely ensure new metric columns exist on messages table and users table
-        await conn.execute(text("""
+        await conn.execute(text(f"""
             DO $$ 
             BEGIN 
                 IF EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'messages') THEN
@@ -76,9 +77,9 @@ async def init_db():
                     ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS video_model varchar(120);
                     ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS stt_model varchar(120);
                     ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS tts_model varchar(120);
-                    ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS consolidation_model varchar(120) DEFAULT 'nvidia/nemotron-3-ultra-550b-a55b:free';
-                    ALTER TABLE user_settings ALTER COLUMN consolidation_model SET DEFAULT 'nvidia/nemotron-3-ultra-550b-a55b:free';
-                    UPDATE user_settings SET consolidation_model = 'nvidia/nemotron-3-ultra-550b-a55b:free' WHERE consolidation_model = 'openrouter/free';
+                    ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS consolidation_model varchar(120) DEFAULT '{default_model_sql}';
+                    ALTER TABLE user_settings ALTER COLUMN consolidation_model SET DEFAULT '{default_model_sql}';
+                    UPDATE user_settings SET consolidation_model = '{default_model_sql}' WHERE consolidation_model = 'openrouter/free';
                     ALTER TABLE user_settings ALTER COLUMN default_model DROP NOT NULL;
                     ALTER TABLE user_settings ALTER COLUMN default_model SET DEFAULT NULL;
                     UPDATE user_settings SET default_model = NULL WHERE default_model IN ('gpt-4o-mini', 'openrouter/free');

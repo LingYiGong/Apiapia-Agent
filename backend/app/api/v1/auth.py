@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
@@ -35,10 +36,11 @@ async def register(user_in: UserCreate, db: AsyncSession = Depends(get_db)):
     )
 
     # Create new user
+    password_hash = await asyncio.to_thread(get_password_hash, user_in.password)
     user = User(
         username=user_in.username,
         email=user_in.email,
-        password_hash=get_password_hash(user_in.password),
+        password_hash=password_hash,
         is_superuser=is_admin,
         is_active=True,
         can_access_all_models=is_admin
@@ -79,7 +81,12 @@ async def login(
         or_(User.username == login_data.username_or_email, User.email == login_data.username_or_email)
     )
     user = (await db.execute(stmt)).scalar_one_or_none()
-    if not user or not verify_password(login_data.password, user.password_hash):
+    password_ok = (
+        await asyncio.to_thread(verify_password, login_data.password, user.password_hash)
+        if user
+        else False
+    )
+    if not user or not password_ok:
         raise ApiError(
             status_code=status.HTTP_401_UNAUTHORIZED,
             code="AUTH_INVALID_CREDENTIALS",

@@ -24,39 +24,22 @@ import { useI18n } from "@/i18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import type { ModelOption } from "@/lib/models";
 
-/**
- * 语言模型与绘图模型共用的选择器组件。
- * 移动端展示为下拉抽屉，桌面端展示为 Popover 浮层。
- */
-
 export interface ModelPickerProps {
-  /** 允许 null：绘图模型在用户尚未选择时就是空值 */
   value: string | null;
   onChange: (modelId: string) => void;
   options: ModelOption[];
-  /** 无障碍与文案前缀，例如 语言模型 / 绘图模型 */
   kindLabel: string;
-  /**
-   * 供屏幕阅读器播报的名称。默认跟随 kindLabel，但语言模型历史上可见标题是
-   * 「模型」、无障碍名称却是「语言模型」，两者刻意保持原样，故分开提供。
-   */
   ariaLabel?: string;
   placeholder?: string;
   className?: string;
   variant?: "default" | "compact";
   disabled?: boolean;
   loading?: boolean;
-  /** 触发器左侧图标；不传则不显示 */
   triggerIcon?: LucideIcon;
-  /** 桌面浮层宽度档位；移动端抽屉始终通栏，此项不参与 */
   width?: "narrow" | "wide";
-  /** 等级卡片筛选（仅语言模型有此筛选） */
   filterGroups?: ModelFilterGroup[];
-  /** 初始默认选中的分组 key；该分组不可用时不预选任何分组 */
   defaultFilterKey?: string;
-  /** 体验模式徽章；不传则不显示 */
   isTrialMode?: boolean;
-  /** 完全为空时的自定义提示，覆盖默认文案 */
   emptyState?: React.ReactNode;
 }
 

@@ -28,7 +28,9 @@ ZH_CN: Dict[str, str] = {
     "VIDEO_NOT_FOUND": "视频不存在",
     "VIDEO_NOT_FOUND_OR_DELETED": "视频不存在或已删除",
     "VIDEO_FORBIDDEN": "无权访问该视频",
-    "VIDEO_FILE_MISSING": "视频文件已丢失",    "URL_EMPTY": "地址为空",
+    "VIDEO_FILE_MISSING": "视频文件已丢失",
+    "URL_EMPTY": "地址为空",
+    "URL_SCHEME_EMPTY": "(空)",
     "URL_SCHEME_UNSUPPORTED": "只支持 http/https 地址，收到：{scheme}",
     "URL_HAS_CREDENTIALS": "地址不得内嵌用户名或密码",
     "URL_MISSING_HOST": "地址缺少主机名",
@@ -37,8 +39,12 @@ ZH_CN: Dict[str, str] = {
     "URL_DNS_BAD_ADDRESS": "主机名解析出非法地址：{ip}",
     "URL_PRIVATE_RESOLVED": "禁止访问内网/链路本地地址：{host} → {ip}",
     "URL_REQUIRES_HTTPS": "远程地址必须使用 https（明文 http 会导致凭证泄露）",
+    "URL_REDIRECT_NO_LOCATION": "重定向响应缺少 Location 头：{url}",
+    "URL_CONTENT_TOO_LARGE": "响应体超过 {max_bytes} 字节上限（已读取 {actual_bytes} 字节）",
+    "URL_TOO_MANY_REDIRECTS": "重定向次数超过 {max_redirects} 次：{url}",
     "MEDIA_ILLEGAL_PATH": "非法的媒体文件路径",
     "MEDIA_PATH_ESCAPE": "媒体文件路径越界",
+    "MEDIA_INVALID_PATH": "非法的媒体文件路径",
     # ── 服务端凭证缺失（同步模型目录）──
     "NO_IMAGE_CREDENTIALS": (
         "后端 .env 中未配置任何生图服务凭证 "
@@ -73,8 +79,12 @@ ZH_CN: Dict[str, str] = {
     # ── 模型族称谓（用于拼装上面几条消息）──
     "MODEL_KIND_STT": "语音识别",
     "MODEL_KIND_TTS": "语音合成",
+    # ── 记忆整合 ──
+    "MEMORY_CONSOLIDATE_FAILED": "记忆整合失败，请稍后重试",
+    "MEMORY_ROLLBACK_FAILED": "记忆回滚失败，请稍后重试",
     # ── 操作成功提示（非错误，也走同一套文案）──
     "SYNC_FAILED": "同步失败",
+    "SYNC_FAILED_DETAIL": "同步失败：{detail}",
     "SYNC_DONE_NEW": "同步成功！从提供商新增发现了 {count} 个模型",
     "SYNC_DONE_UPTODATE": "同步完成，当前已是最新模型，未发现新模型",
     "ADMIN_USER_ENABLED": "用户 {username} 已启用",
@@ -82,7 +92,8 @@ ZH_CN: Dict[str, str] = {
     "ADMIN_FLAG_GRANTED": "用户 {username} 管理员权限已开启",
     "ADMIN_FLAG_REVOKED": "用户 {username} 管理员权限已取消",
     "ADMIN_FULL_ACCESS_ON": "用户 {username} 已开通完整体验",
-    "SPEECH_BAD_RESPONSE_FORMAT": "response_format 仅支持 mp3 或 pcm",    "ADMIN_FULL_ACCESS_OFF": "用户 {username} 已切换为体验模式",
+    "SPEECH_BAD_RESPONSE_FORMAT": "response_format 仅支持 mp3 或 pcm",
+    "ADMIN_FULL_ACCESS_OFF": "用户 {username} 已切换为体验模式",
 }
 
 ZH_TW: Dict[str, str] = {
@@ -105,7 +116,9 @@ ZH_TW: Dict[str, str] = {
     "VIDEO_NOT_FOUND": "影片不存在",
     "VIDEO_NOT_FOUND_OR_DELETED": "影片不存在或已刪除",
     "VIDEO_FORBIDDEN": "無權存取該影片",
-    "VIDEO_FILE_MISSING": "影片檔案已遺失",    "URL_EMPTY": "網址為空",
+    "VIDEO_FILE_MISSING": "影片檔案已遺失",
+    "URL_EMPTY": "網址為空",
+    "URL_SCHEME_EMPTY": "(空)",
     "URL_SCHEME_UNSUPPORTED": "只支援 http/https 網址，收到：{scheme}",
     "URL_HAS_CREDENTIALS": "網址不得內嵌使用者名稱或密碼",
     "URL_MISSING_HOST": "網址缺少主機名稱",
@@ -114,8 +127,12 @@ ZH_TW: Dict[str, str] = {
     "URL_DNS_BAD_ADDRESS": "主機名稱解析出非法位址：{ip}",
     "URL_PRIVATE_RESOLVED": "禁止存取內網／連結本機位址：{host} → {ip}",
     "URL_REQUIRES_HTTPS": "遠端網址必須使用 https（明文 http 會導致憑證外洩）",
+    "URL_REDIRECT_NO_LOCATION": "重新導向回應缺少 Location 標頭：{url}",
+    "URL_CONTENT_TOO_LARGE": "回應內容超過 {max_bytes} 位元組上限（已讀取 {actual_bytes} 位元組）",
+    "URL_TOO_MANY_REDIRECTS": "重新導向次數超過 {max_redirects} 次：{url}",
     "MEDIA_ILLEGAL_PATH": "非法的媒體檔案路徑",
     "MEDIA_PATH_ESCAPE": "媒體檔案路徑越界",
+    "MEDIA_INVALID_PATH": "非法的媒體檔案路徑",
     "NO_IMAGE_CREDENTIALS": (
         "後端 .env 中未設定任何生圖服務憑證 "
         "(OPENROUTER_API_KEY / OPENAI_API_KEY / SILICONFLOW_API_KEY)"
@@ -142,8 +159,11 @@ ZH_TW: Dict[str, str] = {
     "REQUEST_BODY_TOO_LARGE": "請求內容過大（{size}MB），上限 {limit}MB。請減少附件數量或體積後重試。",
     "MODEL_KIND_STT": "語音辨識",
     "MODEL_KIND_TTS": "語音合成",
+    "MEMORY_CONSOLIDATE_FAILED": "記憶整合失敗，請稍後重試",
+    "MEMORY_ROLLBACK_FAILED": "記憶回滾失敗，請稍後重試",
     # ── 操作成功提示（非錯誤，也走同一套文案）──
     "SYNC_FAILED": "同步失敗",
+    "SYNC_FAILED_DETAIL": "同步失敗：{detail}",
     "SYNC_DONE_NEW": "同步成功！從提供商新增發現了 {count} 個模型",
     "SYNC_DONE_UPTODATE": "同步完成，目前已是最新模型，未發現新模型",
     "ADMIN_USER_ENABLED": "使用者 {username} 已啟用",
@@ -151,7 +171,8 @@ ZH_TW: Dict[str, str] = {
     "ADMIN_FLAG_GRANTED": "使用者 {username} 管理員權限已開啟",
     "ADMIN_FLAG_REVOKED": "使用者 {username} 管理員權限已取消",
     "ADMIN_FULL_ACCESS_ON": "使用者 {username} 已開通完整體驗",
-    "SPEECH_BAD_RESPONSE_FORMAT": "response_format 僅支援 mp3 或 pcm",    "ADMIN_FULL_ACCESS_OFF": "使用者 {username} 已切換為體驗模式",
+    "SPEECH_BAD_RESPONSE_FORMAT": "response_format 僅支援 mp3 或 pcm",
+    "ADMIN_FULL_ACCESS_OFF": "使用者 {username} 已切換為體驗模式",
 }
 
 EN: Dict[str, str] = {
@@ -174,7 +195,9 @@ EN: Dict[str, str] = {
     "VIDEO_NOT_FOUND": "Video not found",
     "VIDEO_NOT_FOUND_OR_DELETED": "Video not found or has been deleted",
     "VIDEO_FORBIDDEN": "You do not have access to this video",
-    "VIDEO_FILE_MISSING": "The video file is missing",    "URL_EMPTY": "The address is empty",
+    "VIDEO_FILE_MISSING": "The video file is missing",
+    "URL_EMPTY": "The address is empty",
+    "URL_SCHEME_EMPTY": "(empty)",
     "URL_SCHEME_UNSUPPORTED": "Only http/https addresses are supported, got: {scheme}",
     "URL_HAS_CREDENTIALS": "The address must not embed a username or password",
     "URL_MISSING_HOST": "The address is missing a hostname",
@@ -183,8 +206,12 @@ EN: Dict[str, str] = {
     "URL_DNS_BAD_ADDRESS": "The hostname resolved to an invalid address: {ip}",
     "URL_PRIVATE_RESOLVED": "Private / link-local addresses are blocked: {host} → {ip}",
     "URL_REQUIRES_HTTPS": "Remote addresses must use https (plain http would leak the credential)",
+    "URL_REDIRECT_NO_LOCATION": "Redirect response is missing a Location header: {url}",
+    "URL_CONTENT_TOO_LARGE": "Response body exceeds {max_bytes}-byte limit ({actual_bytes} bytes read)",
+    "URL_TOO_MANY_REDIRECTS": "Too many redirects (exceeded {max_redirects}): {url}",
     "MEDIA_ILLEGAL_PATH": "Illegal media file path",
     "MEDIA_PATH_ESCAPE": "Media file path escapes the storage root",
+    "MEDIA_INVALID_PATH": "Illegal media file path",
     "NO_IMAGE_CREDENTIALS": (
         "No image generation credential is configured in the backend .env "
         "(OPENROUTER_API_KEY / OPENAI_API_KEY / SILICONFLOW_API_KEY)"
@@ -211,8 +238,11 @@ EN: Dict[str, str] = {
     "REQUEST_BODY_TOO_LARGE": "Request body too large ({size}MB); the limit is {limit}MB. Send fewer or smaller attachments and try again.",
     "MODEL_KIND_STT": "speech-to-text",
     "MODEL_KIND_TTS": "text-to-speech",
+    "MEMORY_CONSOLIDATE_FAILED": "Memory consolidation failed. Please try again later.",
+    "MEMORY_ROLLBACK_FAILED": "Memory rollback failed. Please try again later.",
     # ── Success messages (not errors, but same tables) ──
     "SYNC_FAILED": "Sync failed",
+    "SYNC_FAILED_DETAIL": "Sync failed: {detail}",
     "SYNC_DONE_NEW": "Sync complete: {count} new model(s) discovered from the provider",
     "SYNC_DONE_UPTODATE": "Sync complete: the catalog is already up to date",
     "ADMIN_USER_ENABLED": "User {username} enabled",
@@ -220,7 +250,8 @@ EN: Dict[str, str] = {
     "ADMIN_FLAG_GRANTED": "Admin rights granted to {username}",
     "ADMIN_FLAG_REVOKED": "Admin rights revoked from {username}",
     "ADMIN_FULL_ACCESS_ON": "{username} now has full access",
-    "SPEECH_BAD_RESPONSE_FORMAT": "response_format must be mp3 or pcm",    "ADMIN_FULL_ACCESS_OFF": "{username} switched to trial mode",
+    "SPEECH_BAD_RESPONSE_FORMAT": "response_format must be mp3 or pcm",
+    "ADMIN_FULL_ACCESS_OFF": "{username} switched to trial mode",
 }
 
 JA: Dict[str, str] = {
@@ -243,7 +274,9 @@ JA: Dict[str, str] = {
     "VIDEO_NOT_FOUND": "動画が見つかりません",
     "VIDEO_NOT_FOUND_OR_DELETED": "動画が見つからないか、削除されました",
     "VIDEO_FORBIDDEN": "この動画にアクセスする権限がありません",
-    "VIDEO_FILE_MISSING": "動画ファイルが失われています",    "URL_EMPTY": "アドレスが空です",
+    "VIDEO_FILE_MISSING": "動画ファイルが失われています",
+    "URL_EMPTY": "アドレスが空です",
+    "URL_SCHEME_EMPTY": "(空)",
     "URL_SCHEME_UNSUPPORTED": "http/https のアドレスのみ対応しています。受け取った値: {scheme}",
     "URL_HAS_CREDENTIALS": "アドレスにユーザー名やパスワードを含めることはできません",
     "URL_MISSING_HOST": "アドレスにホスト名がありません",
@@ -252,8 +285,12 @@ JA: Dict[str, str] = {
     "URL_DNS_BAD_ADDRESS": "ホスト名から不正なアドレスが解決されました: {ip}",
     "URL_PRIVATE_RESOLVED": "プライベート／リンクローカルアドレスはブロックされています: {host} → {ip}",
     "URL_REQUIRES_HTTPS": "リモートアドレスは https である必要があります（平文 http では資格情報が漏れます）",
+    "URL_REDIRECT_NO_LOCATION": "リダイレクト応答に Location ヘッダーがありません: {url}",
+    "URL_CONTENT_TOO_LARGE": "レスポンスボディが {max_bytes} バイトの上限を超えました（{actual_bytes} バイト読み込み済み）",
+    "URL_TOO_MANY_REDIRECTS": "リダイレクト回数が上限（{max_redirects} 回）を超えました: {url}",
     "MEDIA_ILLEGAL_PATH": "不正なメディアファイルのパスです",
     "MEDIA_PATH_ESCAPE": "メディアファイルのパスが保存領域の外を指しています",
+    "MEDIA_INVALID_PATH": "不正なメディアファイルのパスです",
     "NO_IMAGE_CREDENTIALS": "バックエンドの .env に画像生成サービスの資格情報が設定されていません (OPENROUTER_API_KEY / OPENAI_API_KEY / SILICONFLOW_API_KEY)",
     "NO_VIDEO_CREDENTIALS": "バックエンドの .env に動画生成サービスの資格情報が設定されていません (OPENROUTER_API_KEY)",
     "NO_AUDIO_CREDENTIALS": "バックエンドの .env に音声サービスの資格情報が設定されていません (OPENROUTER_API_KEY)",
@@ -277,8 +314,11 @@ JA: Dict[str, str] = {
     "REQUEST_BODY_TOO_LARGE": "リクエストボディが大きすぎます（{size}MB）。上限は {limit}MB です。添付ファイルを減らすか小さくして再試行してください。",
     "MODEL_KIND_STT": "音声認識",
     "MODEL_KIND_TTS": "音声合成",
+    "MEMORY_CONSOLIDATE_FAILED": "メモリの統合に失敗しました。しばらくしてから再試行してください。",
+    "MEMORY_ROLLBACK_FAILED": "メモリのロールバックに失敗しました。しばらくしてから再試行してください。",
     # ── 成功メッセージ（エラーではないが同じ表を使う）──
     "SYNC_FAILED": "同期に失敗しました",
+    "SYNC_FAILED_DETAIL": "同期に失敗しました: {detail}",
     "SYNC_DONE_NEW": "同期完了：プロバイダーから {count} 件の新しいモデルが見つかりました",
     "SYNC_DONE_UPTODATE": "同期完了：すでに最新のモデルです",
     "ADMIN_USER_ENABLED": "ユーザー {username} を有効化しました",
@@ -286,7 +326,8 @@ JA: Dict[str, str] = {
     "ADMIN_FLAG_GRANTED": "ユーザー {username} に管理者権限を付与しました",
     "ADMIN_FLAG_REVOKED": "ユーザー {username} の管理者権限を取り消しました",
     "ADMIN_FULL_ACCESS_ON": "ユーザー {username} に全機能アクセスを許可しました",
-    "SPEECH_BAD_RESPONSE_FORMAT": "response_format は mp3 または pcm を指定してください",    "ADMIN_FULL_ACCESS_OFF": "ユーザー {username} を体験モードに切り替えました",
+    "SPEECH_BAD_RESPONSE_FORMAT": "response_format は mp3 または pcm を指定してください",
+    "ADMIN_FULL_ACCESS_OFF": "ユーザー {username} を体験モードに切り替えました",
 }
 
 #: 语言 → 文案表。键必须与 core/i18n.py 的 LOCALES 一一对应。

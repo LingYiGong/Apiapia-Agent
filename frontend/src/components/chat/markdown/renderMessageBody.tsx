@@ -10,44 +10,28 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 import { CodeBlock } from "@/components/chat/markdown/CodeBlock";
 
-/**
- * 助手消息正文的 markdown 渲染。
- */
-
 export type ImageClickHandler = (src: string, alt?: string) => void;
 
-/** 把模型可能输出的标准 LaTeX 环境与分界符转换为 remark-math / KaTeX 兼容的格式，并处理粘连格式 */
 export function normalizeMathDelimiters(text: string): string {
   if (!text) return "";
 
   let normalized = text;
 
-  // 1. 将标准 LaTeX 块级公式 \[ ... \] 转换为 $$ ... $$
   normalized = normalized.replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => `\n$$\n${math.trim()}\n$$\n`);
-
-  // 2. 将行内 LaTeX \( ... \) 转换为 $ ... $
   normalized = normalized.replace(/\\\(([\s\S]*?)\\\)/g, (_, math) => `$${math.trim()}$`);
-
-  // 3. 将裸露的 \begin{equation*?} ... \end{equation*?} 转换为 $$ ... $$
   normalized = normalized.replace(
     /\\begin\{equation\*?\}([\s\S]*?)\\end\{equation\*?\}/g,
     (_, math) => `\n$$\n${math.trim()}\n$$\n`
   );
-
-  // 4. 将裸露的 \begin{align*?} ... \end{align*?} 规范化并包裹为 $$ \begin{aligned} ... \end{aligned} $$
   normalized = normalized.replace(
     /\\begin\{align\*?\}([\s\S]*?)\\end\{align\*?\}/g,
     (_, math) => `\n$$\n\\begin{aligned}\n${math.trim()}\n\\end{aligned}\n$$\n`
   );
-
-  // 5. 分离可能与公式 $$ 粘连在同一行的 markdown 标题（如 "$$ #### 标题" 或 "### 标题 $$"）
   normalized = normalized
     .replace(/(\$\$)\s*(#{1,6}\s)/g, "$1\n\n$2")
     .replace(/(#{1,6}[^\n]*?)\s*(\$\$)/g, "$1\n\n$2");
 
-  // 6. 自动增强包含对齐符 & 或换行符 \\ 的行间公式：
-  // 若未显式包含 aligned/matrix/cases 等环境，自动包裹 \begin{aligned} ... \end{aligned}，
-  // 彻底避免 KaTeX 报错 "KaTeX parse error: & is only permitted within an aligned environment"
+  // Wrap bare & / \\ math blocks in aligned so KaTeX does not fail to parse them.
   normalized = normalized.replace(/\$\$([\s\S]*?)\$\$/g, (match, math) => {
     const trimmed = math.trim();
     if (!trimmed) return match;

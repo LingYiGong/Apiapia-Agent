@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, status
+import asyncio
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -9,6 +10,7 @@ from app.core.config import settings
 from app.core.database import engine, init_db
 from app.core.errors import install_error_handler
 from app.core.i18n import parse_accept_language, set_locale, tr
+from app.core.net import close_http_client
 from app.api.v1 import api_router
 
 # Configure standard logging format
@@ -30,12 +32,30 @@ logging.getLogger("uvicorn.access").addFilter(HealthCheckFilter())
 MAX_REQUEST_BODY_BYTES = 56 * 1024 * 1024
 
 
+class _BodyTooLargeError(Exception):
+    def __init__(self, size: int) -> None:
+        self.size = size
+
+
 class MaxBodySizeMiddleware:
     """Reject oversized request bodies before they are read into memory."""
 
     def __init__(self, app: ASGIApp, max_bytes: int = MAX_REQUEST_BODY_BYTES) -> None:
         self.app = app
         self.max_bytes = max_bytes
+
+    def _too_large_response(self, size_bytes: int) -> JSONResponse:
+        return JSONResponse(
+            {
+                "detail": tr(
+                    "REQUEST_BODY_TOO_LARGE",
+                    size=size_bytes // (1024 * 1024),
+                    limit=self.max_bytes // (1024 * 1024),
+                ),
+                "code": "REQUEST_BODY_TOO_LARGE",
+            },
+            status_code=413,
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -49,20 +69,34 @@ class MaxBodySizeMiddleware:
             except ValueError:
                 length = 0
             if length > self.max_bytes:
-                await JSONResponse(
-                    {
-                        "detail": tr(
-                            "REQUEST_BODY_TOO_LARGE",
-                            size=length // (1024 * 1024),
-                            limit=self.max_bytes // (1024 * 1024),
-                        ),
-                        "code": "REQUEST_BODY_TOO_LARGE",
-                    },
-                    status_code=413,
-                )(scope, receive, send)
+                await self._too_large_response(length)(scope, receive, send)
                 return
 
-        await self.app(scope, receive, send)
+        received_bytes = 0
+        response_started = False
+
+        async def limited_receive():
+            nonlocal received_bytes
+            message = await receive()
+            if message.get("type") == "http.request":
+                received_bytes += len(message.get("body", b""))
+                if received_bytes > self.max_bytes:
+                    raise _BodyTooLargeError(received_bytes)
+            return message
+
+        async def tracked_send(message):
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracked_send)
+        except _BodyTooLargeError as exc:
+            if not response_started:
+                await self._too_large_response(exc.size)(scope, receive, send)
+                return
+            raise
 
 
 class LocaleMiddleware:
@@ -102,20 +136,27 @@ async def lifespan(app: FastAPI):
             from app.services.speech.service import speech_service
 
             logger.info("Initializing models catalog from configured provider APIs on startup...")
-            await sync_chat_models()
+            tasks = [sync_chat_models()]
             if image_gen_service.active_providers():
-                await image_gen_service.sync_models()
+                tasks.append(image_gen_service.sync_models())
             if video_gen_service.active_providers():
-                await video_gen_service.sync_models()
+                tasks.append(video_gen_service.sync_models())
             if speech_service.active_providers():
-                await speech_service.sync_models()
-            logger.info("Startup model sync completed successfully.")
+                tasks.append(speech_service.sync_models())
+
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            for res in results:
+                if isinstance(res, Exception):
+                    logger.warning("Startup model sync task failed: %s", res)
+            logger.info("Startup model sync completed.")
         except Exception as e:
             logger.warning("Startup model sync skipped or failed: %s", e)
 
     await _startup_sync_models()
 
     yield
+    await close_http_client()
+    await engine.dispose()
     logger.info("Shutting down Apiapia assistant backend.")
 
 

@@ -1,4 +1,3 @@
-/** サインイン / アカウント作成画面。 */
 export default {
   brandSuffix: "アシスタント",
   loginTitle: "Apiapia にサインイン",

@@ -11,13 +11,7 @@ from app.services.prompt.localized import text
 
 logger = logging.getLogger("memory_retrieval")
 
-# ── Recency decay constants ────────────────────────────────────────────────────
-# weight = e^(-λ × days_since_created)
-# importance-aware λ values:
-#   importance ≥ 4  → no decay (permanent facts like "user is a software engineer")
-#   importance = 3  → slow decay  (λ=0.005, half-life ≈ 139 days)
-#   importance = 2  → fast decay  (λ=0.02,  half-life ≈ 35 days)
-#   unknown         → mild decay  (λ=0.008, half-life ≈ 87 days)
+# Recency decay constants: weight = e^(-lambda * days); importance >= 4 never decays.
 _LAMBDA_BY_IMPORTANCE: Dict[int, float] = {
     5: 0.0,
     4: 0.0,
@@ -31,9 +25,8 @@ MAX_MEMORY_CONTEXT_CHARS = 4800
 MAX_PROFILE_ITEMS = 5
 MAX_RELEVANT_ITEMS = 5
 
-# Cache for user profile memories to avoid redundant full-table queries per chat turn
 _profile_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
-PROFILE_CACHE_TTL = 60.0  # seconds
+PROFILE_CACHE_TTL = 60.0
 
 _MEMORY_TAG_ESCAPE_RE = re.compile(
     r"<\s*/?\s*(?:user_memory|stable_profile|relevant_memories)\b[^>]*>",

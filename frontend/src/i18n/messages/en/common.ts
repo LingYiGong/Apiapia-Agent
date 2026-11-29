@@ -1,14 +1,3 @@
-/**
- * Common copy: buttons, dialogs, feedback, relative time, time buckets, generic errors.
- *
- * Must mirror `messages/zh-CN/common.ts` key for key — the `Messages` type in
- * `runtime.ts` is derived from zh-CN, so a missing key here is a compile error.
- *
- * Plural convention: entries whose wording differs between one and many carry
- * `_one` / `_other`. English genuinely needs the distinction ("1 minute ago" vs
- * "2 minutes ago"); zh-CN and ja repeat the same string in both slots rather than
- * branching at the call site.
- */
 export default {
   action: {
     confirm: "Confirm",
@@ -19,10 +8,6 @@ export default {
     processing: "Working…",
   },
 
-  /**
-   * Relative time. Anything older than 30 days degrades to a month-day stamp
-   * rather than a needlessly long "23 days ago" form.
-   */
   time: {
     justNow: "just now",
     minutesAgo_one: "{n} minute ago",
@@ -34,10 +19,6 @@ export default {
     monthDay: "{month}/{day}",
   },
 
-  /**
-   * List time buckets. Conversations and the memory library share one set of
-   * rolling windows (see lib/timeGroups.ts), so the labels live here too.
-   */
   timeGroups: {
     last24h: "Last 24 hours",
     last3d: "Last 3 days",
@@ -47,17 +28,14 @@ export default {
     pinnedMemories: "Pinned",
   },
 
-  /** Fallback errors. Anything with real business meaning lives in its own area. */
   error: {
     operationFailed: "Something went wrong",
   },
 
-  /** Screen-reader labels. Read aloud, so no visual shorthand here. */
   a11y: {
     mobileTabBar: "Bottom tab bar",
   },
 
-  /** Avatar menu and account badges. */
   account: {
     menu: "Account menu for {username}",
     adminReady: "Super admin privileges active",
@@ -67,7 +45,6 @@ export default {
     logout: "Sign out",
   },
 
-/** Local validation and network fallbacks for the speech client (lib/speech.ts). */
   speech: {
     transcribeEmpty: "The recording is empty",
     transcribeTooLarge: "The audio file is about {size}MB, over the {max}MB limit",
@@ -83,13 +60,11 @@ export default {
     dark: "Dark",
   },
 
-  /** The language setting itself; needed by both the settings page and login. */
   language: {
     label: "Language",
     description: "Choose the interface language. The assistant replies in this language too.",
   },
 
-  /** Shared result feedback for the four "sync model list" buttons. */
   modelSync: {
     emptyTitle: "{scope} list is empty after syncing",
     emptyDescription:

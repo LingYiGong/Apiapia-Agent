@@ -1,4 +1,3 @@
-/** 偏好設定頁、模型選擇器、外觀與儲存列文案。 */
 export default {
   title: "偏好設定",
   adminBadge: "管理員",
@@ -98,7 +97,6 @@ export default {
     },
   },
 
-  /** 自訂指令 (Custom Instructions) */
   customInstructions: {
     groupLabel: "自訂指令 (Custom Instructions)",
     aboutUserLabel: "希望助理了解您的哪些背景資訊？（關於您）",
@@ -146,14 +144,12 @@ export default {
     selectAria: "選擇{kind}{current}",
     selectAriaCurrent: "，目前 {name}",
     title: "選擇{kind}",
-    /** 行動版底部抽屜的無障礙描述（視覺隱藏，抽屜沒有可見副標題） */
     sheetDesc: "按等級挑選{kind}，或直接搜尋名稱與廠商。",
     current: "目前: {name}",
     searchAria: "搜尋{kind}",
     searchPh: "搜尋{kind}",
     clearSearch: "清除搜尋",
     listAria: "{kind}清單",
-    /** 等級卡片區（role="group"）的無障礙名稱 */
     tierGroupAria: "{kind}等級篩選",
     noMatch: "找不到符合的{kind}",
     searchAll: "在「自訂」中搜尋全部模型",
@@ -171,21 +167,15 @@ export default {
     syncedButEmpty: "後端已同步但沒有可用模型，請檢查 .env 中的服務憑證是否有效。",
   },
 
-  /** 模型選型引導：價格檔與推薦理由 */
   modelGuide: {
-    /** 等級卡片裡的「免費」一檔：置頂的三個免費入口 */
     groupFree: "免費",
 
-    /** 等級卡片裡的「正常」一檔：精選的日常性價比模型 */
     groupNormal: "正常",
 
-    /** 等級卡片裡的「聰明」一檔：精選的旗艦模型 */
     groupSmart: "聰明",
 
-    /** 等級卡片裡的「自訂」一檔：不做等級篩選，瀏覽全部 */
     groupCustom: "自訂",
 
-    /** 四張等級卡片的一行說明 */
     tierDesc: {
       free: "三個免費首選，零成本體驗",
       normal: "精選日常主力，兼顧能力與價格",
@@ -193,17 +183,14 @@ export default {
       custom: "搜尋並篩選全部模型",
     },
 
-    /** 價格檔：依廠商公開列表價粗分，只回答「貴不貴」 */
     price: {
       free: "免費",
       budget: "低價",
       standard: "標準",
       premium: "旗艦",
-      /** 精確價格徽章的提示：單位是美元 / 百萬 tokens */
       perMillion: "輸入 / 輸出，每百萬 tokens（USD）",
     },
 
-    /** 精選畫像的選型理由。鍵名與 lib/modelGuide.ts 的常數對應。 */
     reason: {
       nemotronUltra: "【旗艦級推理】550B 總參 / 55B 啟用的 MoE，長程 Agent 與複雜邏輯推演能力突出，超長上下文、純文字輸入。",
       nemotron35Vl: "【免費多模態旗艦】NVIDIA 3.5 Super VL，12B 啟用的 MoE，原生多模態，免費檔裡的視覺與長文本首選。",

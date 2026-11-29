@@ -1,4 +1,3 @@
-/** 长期记忆库页面文案。 */
 export default {
   title: "记忆库",
 
@@ -13,7 +12,6 @@ export default {
   section: {
     searchResults: "搜索结果",
     all: "全部记忆",
-    /** 分组小标后面的条目数，如「最近 24 小时 (12)」 */
     count: "({count})",
   },
 
@@ -63,7 +61,6 @@ export default {
     desc: "修改该条记忆后，AI 将在后续所有对话中以新内容作为长期参考依据。",
     label: "记忆内容",
     placeholder: "修改记忆内容…",
-    /** 快捷键提示里的 ⌘ 只在 macOS 上正确，Windows 应显示 Ctrl */
     shortcutMac: "支持 ⌘ + 回车 完成修改",
     shortcutOther: "支持 Ctrl + 回车 完成修改",
     charCount: "{count} 字",

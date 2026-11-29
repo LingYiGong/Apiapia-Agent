@@ -1,4 +1,3 @@
-/** チャット：入力欄、会話リスト、メッセージ、記憶サイドバー、Markdown、ペルソナ、スラッシュコマンド。 */
 export default {
   empty: {
     title: "Apiapia の準備ができました。会話を始めましょう",
@@ -98,10 +97,7 @@ export default {
 
   history: {
     newChat: "新しいチャット",
-    /** タブバーのアイコン下のラベル。320px に収めるため「新しいチャット」より短くする。 */
     newChatShort: "新規",
-    /** 404 / 错误边界里「回对话页」按钮的文案。与 newChat 区分：
-     *  那是「开一个空白会话」，这里是「离开当前页面回到会话」。 */
     backToChat: "チャットに戻る",
     untitled: "新しいチャット",
     search: "会話を検索",
@@ -233,18 +229,15 @@ export default {
     expand: "記憶を表示",
   },
 
-  /** 記憶のリアルタイム更新 */
   memory: {
     updated: "🧠 記憶を更新しました",
     badgePrefix: "記憶を更新しました：",
   },
 
-  /** ブランチとバージョン切り替え */
   branch: {
     prevVersion: "前のバージョン",
     nextVersion: "次のバージョン",
   },
-
 
   commands: {
     hint: "クイックプロンプト（↑↓ で選択、Enter / Tab で挿入）",
@@ -331,13 +324,6 @@ export default {
     noCachedContent: "履歴にはファイル名のみが記録されており、ダウンロード可能なキャッシュがありません。",
     downloadFile: "ファイルをダウンロード",
   },
-  /**
-   * スマート翻訳モード（vocab_tutor / 双方向翻訳）。
-   *
-   * persona とは別管理にする：こちらは翻訳モードのバナーと言語チップの説明で、
-   * 「語彙チューター」という人そのものではない。混ぜた結果に
-   * 人设のバッジがフィールドのラベルとして描画される不具合が起きた。
-   */
   translate: {
     bannerLabel: "現在のモード: スマート翻訳",
       bannerPair: "（{src} ⇋ {lang} 双方向）",
@@ -352,7 +338,6 @@ export default {
     menuTitle: "スマート翻訳",
     menuDesc: "あらゆる言語の翻訳と文法解説",
     placeholder: "翻訳したい単語・フレーズ・文を入力…",
-    /** 言語名。キーは ISO 639-1、値はその言語自身の呼び方 */
     langs: {
       en: "英語",
       ja: "日本語",

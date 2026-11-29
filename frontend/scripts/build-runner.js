@@ -9,23 +9,10 @@ const isExport =
   process.env.CI === "true" ||
   process.argv.includes("--export");
 
-/**
- * 导出模式（Cloudflare Pages / 纯静态）下 app/api 里的 route handler 会被移走，
- * 所以同源代理 `/api/backend` **不存在**。此时浏览器必须直连后端绝对地址，
- * 也就是必须提供 NEXT_PUBLIC_API_URL。
- *
- * 之前这里什么都不检查，于是构建照常成功、部署照常上传，直到用户打开页面
- * 才发现所有接口 404 —— 配置错误要等到运行时才暴露。构建期就报错能省掉
- * 一次「以为部署完了其实全挂了」的排查。
- *
- * 注意 Docker 那条路径（output: standalone）不受影响：那里 app/api 保留，
- * 走同源代理，不需要这个变量。
- */
+// Static export removes app/api, so NEXT_PUBLIC_API_URL is required unless explicitly skipped.
 function resolveExportApiUrl() {
   const url = process.env.NEXT_PUBLIC_API_URL || "";
   if (url.trim()) return url.trim();
-  // 显式跳过开关：仅供本地验证产物结构时使用，绝不应出现在 CI/部署环境。
-  // 注意跳过时返回空串而不是 null —— 调用方靠它区分「跳过」与「未配置」。
   if (process.argv.includes("--export-allow-missing-api")) return "";
   return null;
 }

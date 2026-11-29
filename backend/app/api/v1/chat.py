@@ -8,7 +8,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from typing import AsyncGenerator, List, Dict, Any, Optional
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -33,14 +33,12 @@ from app.services.memory.dreaming import schedule_dreaming
 from app.services.document_parser import parse_attachment, fetch_and_parse_url, extract_urls
 from app.services.search import (
     web_search_service,
-    should_search_web,
     evaluate_and_generate_search_query,
 )
 from app.services.image_gen import should_generate_image, image_gen_service
 from app.services.video_gen import should_generate_video, video_gen_service
 from app.services.media_storage import (
     MEDIA_IMAGE_PATH_PREFIX,
-    MEDIA_VIDEO_PATH_PREFIX,
     store_generated_image,
     store_generated_video,
     store_uploaded_image,

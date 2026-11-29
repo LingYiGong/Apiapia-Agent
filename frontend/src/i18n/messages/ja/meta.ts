@@ -1,10 +1,3 @@
-/**
- * アプリシェルの文言：ドキュメントタイトル、404、エラーバウンダリー。
- *
- * `metadata.title` 自体は app/layout.tsx のまま中国語のまま。Next.js の
- * metadata はサーバー側のビルド時にしか出力できず、ハイドレーション後に
- * クライアントが選んだ言語を追従できないため。
- */
 export default {
   appName: "Apiapia アシスタント",
   entering: "{app} を起動しています…",

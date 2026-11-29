@@ -7,7 +7,6 @@ import memory from "./memory";
 import settings from "./settings";
 import usage from "./usage";
 
-/** 简体中文文案树 */
 export const messages = {
   common,
   nav,

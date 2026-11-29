@@ -1,4 +1,3 @@
-/** 登录 / 注册页文案。 */
 export default {
   brandSuffix: "助理",
   loginTitle: "登录 Apiapia",

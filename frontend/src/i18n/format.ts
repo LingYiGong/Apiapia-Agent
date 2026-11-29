@@ -1,14 +1,9 @@
-/**
- * 与语言绑定的日期 / 时间 / 数字格式化。
- */
-
 import { LOCALE_META, getTranslator } from "./runtime";
 import type { Translator } from "./runtime";
 import type { Locale } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** 解析为时间戳；无法解析返回 null（调用方据此决定显示策略）。 */
 function toTime(iso?: string | null): number | null {
   if (!iso) return null;
   const t = new Date(iso).getTime();
@@ -16,27 +11,16 @@ function toTime(iso?: string | null): number | null {
 }
 
 export interface Formatters {
-  /** 绝对时间 `YYYY-MM-DD HH:mm:ss`（本地时区，四种语言同形）。 */
   dateTime: (iso?: string | null) => string;
-  /** 时刻 `HH:mm:ss`（消息气泡旁的回复时间）。12/24 小时制跟随语言。 */
   clock: (iso?: string | null) => string;
-  /** 长日期，用于用量统计的日期轴。 */
   longDate: (iso?: string | null) => string;
-  /** 月日，超过 30 天的相对时间退化为此形态。 */
   monthDay: (iso?: string | null) => string;
-  /** 相对时间：刚刚 / 12 分钟前 / 3 小时前 / 5 天前 / 月日。 */
   relativeTime: (iso?: string | null) => string;
-  /** 时长（毫秒 → 秒）。 */
   duration: (ms?: number | null, digits?: number) => string;
-  /** 文件体积 `0 B / 1.0 KB / 3.4 MB`（四种语言同形）。 */
   fileSize: (bytes?: number | null) => string;
-  /** 千分位分隔的整数，用于 token 数与调用次数。 */
   number: (value: number, options?: Intl.NumberFormatOptions) => string;
-  /** 百分比。传入 0..1 的比值。 */
   percent: (ratio: number, digits?: number) => string;
-  /** 美元金额。用量页的花费列。 */
   currency: (value: number, maxDigits?: number) => string;
-  /** 带语言的自称，注入 AI 提示词时用（见后端 prompt/builder.py）。 */
   languageName: () => string;
 }
 
@@ -44,8 +28,6 @@ export function createFormatters(locale: Locale): Formatters {
   const t: Translator = getTranslator(locale);
   const intlTag = LOCALE_META[locale].intlTag;
 
-  // NumberFormat 构造不便宜，而本函数每种语言只在 provider 里真正构造一次，
-  // 这里再缓存一次纯粹是为了让外部（非 React 调用方）重复调用时也不重复付代价。
   let intlCache: Intl.NumberFormat | null = null;
   const intl = () => (intlCache ??= new Intl.NumberFormat(intlTag));
 

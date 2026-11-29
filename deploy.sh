@@ -1,29 +1,8 @@
 #!/usr/bin/env bash
-# Apiapia-Agent 部署脚本
-#
-# 目录约定：本脚本与 apiapia.zip 放在服务器上的部署目录下，例如：
-#   /opt/apiapia/deploy.sh
-#   /opt/apiapia/apiapia.zip
-#   /opt/apiapia/data/             (持久化运行数据目录：postgres、mem0、media)
-#   /opt/apiapia/apiapia-release/  (当前运行的发布目录)
-#
-# 执行顺序：
-#   1. 把新版本解压到临时目录 (apiapia-release.staging)
-#   2. 旧服务继续运行的同时构建新镜像
-#   3. 构建成功后才停止旧服务、迁移旧命名卷数据(如首次切换到宿主机目录)、切换目录、启动新服务
-#   4. 新服务启动成功后删除上一个版本目录和 apiapia.zip
-#   5. 前台跟随日志，Ctrl+C 只退出日志，服务继续运行
-#
-# 发布模式：
-#   1. 正式发布 (prod，默认)：前端已托管在 Cloudflare，只构建并启动 backend，
-#      并启动 postgres + backend + cloudflared (Cloudflare Tunnel 隧道)，不启动前端容器
-#   2. 测试发布 (test)：构建并启动 postgres + backend + frontend，不启动 cloudflared 隧道
-#
-# 用法:
-#   bash deploy.sh            # 交互式选择模式 (非交互终端默认 prod)
-#   bash deploy.sh prod       # 正式发布模式
-#   bash deploy.sh test       # 测试发布模式
-#   DEPLOY_MODE=test bash deploy.sh
+# Apiapia-Agent deployment script (expects apiapia.zip in the same directory).
+# Usage: bash deploy.sh [prod|test]  (or DEPLOY_MODE=prod|test)
+#   prod (default): postgres + backend + cloudflared (frontend hosted on Cloudflare)
+#   test:           postgres + backend + frontend
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -40,9 +19,6 @@ DEFAULT_PROJECT="apiapia-release"
 
 log() { printf '[deploy] %s\n' "$*"; }
 
-# ---------------------------------------------------------------------------
-# 0. 参数与发布模式解析
-# ---------------------------------------------------------------------------
 DEPLOY_MODE="${DEPLOY_MODE:-}"
 
 for arg in "$@"; do
@@ -128,9 +104,6 @@ fi
 # 确保宿主机的持久化数据目录存在
 mkdir -p "$DATA_DIR/postgres" "$DATA_DIR/mem0" "$DATA_DIR/media"
 
-# ---------------------------------------------------------------------------
-# 查找当前运行中服务的 compose 项目名，以及旧命名卷（停容器前探测）。
-# ---------------------------------------------------------------------------
 PROJECT_NAME="$DEFAULT_PROJECT"
 if docker inspect "$APP_CONTAINER" >/dev/null 2>&1; then
   discovered="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "$APP_CONTAINER" 2>/dev/null || true)"
@@ -171,9 +144,6 @@ OLD_PG_VOL="$(find_legacy_volume "$POSTGRES_CONTAINER" "/var/lib/postgresql/data
 OLD_MEM0_VOL="$(find_legacy_volume "$APP_CONTAINER" "/app/data/mem0" "apiapia_mem0_data")"
 OLD_MEDIA_VOL="$(find_legacy_volume "$APP_CONTAINER" "/app/data/media" "apiapia_media")"
 
-# ---------------------------------------------------------------------------
-# 1. 解压到临时目录，当前运行的版本目录保持不动。
-# ---------------------------------------------------------------------------
 log "unpacking $ARCHIVE into $STAGING_DIR"
 rm -rf "$STAGING_DIR"
 mkdir -p "$STAGING_DIR"
@@ -228,9 +198,6 @@ if [ "$DEPLOY_MODE" = "prod" ]; then
   fi
 fi
 
-# ---------------------------------------------------------------------------
-# 2. 旧服务继续运行的同时构建新镜像。
-# ---------------------------------------------------------------------------
 log "building new images for: ${BUILD_SERVICES[*]} (current stack still serving)"
 ( cd "$NEW_DIR" && docker compose -p "$PROJECT_NAME" build "${BUILD_SERVICES[@]}" )
 
@@ -239,9 +206,6 @@ if [ "$DEPLOY_MODE" = "prod" ]; then
   ( cd "$NEW_DIR" && docker compose -p "$PROJECT_NAME" pull cloudflared ) || true
 fi
 
-# ---------------------------------------------------------------------------
-# 3. 构建成功，停止旧服务，如宿主机数据目录为空则从旧命名卷一次性迁移数据，再切换目录。
-# ---------------------------------------------------------------------------
 log "stopping old stack"
 if [ -d "$RELEASE_DIR" ]; then
   ( cd "$RELEASE_DIR" && docker compose -p "$PROJECT_NAME" down --remove-orphans ) || true
@@ -277,9 +241,6 @@ fi
 mv "$NEW_DIR" "$RELEASE_DIR"
 rm -rf "$STAGING_DIR"
 
-# ---------------------------------------------------------------------------
-# 4. 后台启动新服务并等待就绪。SSH 断开不会导致服务停止。
-# ---------------------------------------------------------------------------
 log "starting services: ${UP_SERVICES[*]}"
 cd "$RELEASE_DIR"
 docker compose -p "$PROJECT_NAME" up -d --no-build --remove-orphans --wait --wait-timeout 180 "${UP_SERVICES[@]}"
@@ -304,9 +265,6 @@ else
   log "  - 隧道: 已跳过 (测试模式未启动 cloudflared)"
 fi
 
-# ---------------------------------------------------------------------------
-# 5. 前台跟随日志。服务在后台运行，Ctrl+C 只停止日志输出，容器继续运行。
-# ---------------------------------------------------------------------------
 log "following logs (${UP_SERVICES[*]}); press Ctrl+C to stop watching (the stack keeps running)"
 trap 'printf "\n[deploy] log stream closed; the stack is still running\n"; exit 0' INT
 docker compose -p "$PROJECT_NAME" logs -f "${UP_SERVICES[@]}" || true

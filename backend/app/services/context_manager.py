@@ -1,24 +1,14 @@
-"""
-Context Management Service for Chat:
-1. Dynamic Token-Budget Conversation History Window (replacing rigid message-count limits)
-2. Safe Untrusted Content Boundary & Prompt Injection Shielding (for attachments and fetched URLs)
-3. Prompt Caching Metadata Formatting (for Claude, DeepSeek, OpenAI)
-4. Context Summarization and Quote/Reply Injection
-"""
-
 import re
 import logging
 from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger("context_manager")
 
-# Standard context budgets (in estimated tokens)
 DEFAULT_MAX_HISTORY_TOKENS = 24576
 DEFAULT_MAX_SYSTEM_TOKENS = 4096
 
 
 def estimate_token_count(text: str) -> int:
-    """Multi-lingual token estimator (Chinese characters count 1, English approx 0.25 tokens per char)."""
     if not text:
         return 0
     zh_chars = sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
@@ -27,14 +17,9 @@ def estimate_token_count(text: str) -> int:
 
 
 def sanitize_untrusted_content(content: str, source_type: str = "document", source_name: str = "file") -> str:
-    """
-    Wrap user documents, scraped web URLs, or untrusted external inputs in safe XML boundaries
-    with explicit model guidance forbidding prompt injection instructions contained within.
-    """
     if not content:
         return ""
 
-    # Neutralize dangerous prompt hijacking attempts like system override tokens
     neutralized = re.sub(
         r'(?i)(ignore (all )?previous instructions|system override|you are now|disregard the rules above)',
         r'[FILTERED_INSTRUCTION_ATTEMPT: \1]',

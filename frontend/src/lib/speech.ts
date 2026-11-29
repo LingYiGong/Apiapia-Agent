@@ -2,30 +2,14 @@ import { ApiError, getApiBase, getToken } from "./api";
 import { getTranslator, resolveStoredLocale } from "@/i18n/runtime";
 import type { MessageKey, TranslateValues } from "@/i18n";
 
-/**
- * 按调用时解析翻译器。
- *
- * 这个模块全程在事件回调里跑（录音上传、朗读点击），不在渲染期，
- * 因此不需要订阅语言变化；而在模块顶部抓一份 t 反而会读到首次加载时的语言。
- */
 function tr(key: MessageKey, values?: TranslateValues): string {
   return getTranslator(resolveStoredLocale())(key, values);
 }
 
-/** Client for `/api/speech/*` (uses raw fetch for binary audio streams and multipart uploads). */
-
-/**
- * Mirrors the backend's SPEECH_MAX_AUDIO_BYTES. Duplicated deliberately rather
- * than fetched on every call: the backend is the real gate and will answer 413,
- * and this only saves the user a pointless upload. The two must be kept in
- * step when either changes.
- */
+// Keep in sync with backend SPEECH_MAX_AUDIO_BYTES / SPEECH_MAX_TEXT_CHARS.
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
-
-/** Mirrors the backend's SPEECH_MAX_TEXT_CHARS, for the same reason. */
 export const MAX_SPEECH_CHARS = 4000;
 
-/** Recording mimeTypes in preference order (Opus-in-WebM first; mp4 for Safari/iOS). */
 const RECORDER_MIME_PREFERENCE = [
   "audio/webm;codecs=opus",
   "audio/webm",
@@ -34,7 +18,6 @@ const RECORDER_MIME_PREFERENCE = [
   "audio/ogg;codecs=opus",
 ];
 
-/** Pick a recording mimeType this browser actually supports. */
 export function pickRecorderMimeType(): string | undefined {
   if (typeof window === "undefined" || typeof MediaRecorder === "undefined") {
     return undefined;
@@ -51,13 +34,7 @@ export function pickRecorderMimeType(): string | undefined {
   return undefined;
 }
 
-/**
- * The filename extension that matches a recording mimeType.
- *
- * Sent as the multipart part's filename because the backend derives the audio
- * format from it, and a `MediaRecorder` Blob has no name of its own. Getting
- * this wrong is what produces an upstream "unsupported audio format" 400.
- */
+// Filename extension is required because MediaRecorder Blobs have no name and the backend infers format from it.
 function extensionForMimeType(mimeType?: string): string {
   if (!mimeType) return "webm";
   const base = mimeType.split(";")[0].trim().toLowerCase();

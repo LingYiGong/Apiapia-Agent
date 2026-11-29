@@ -1,4 +1,3 @@
-/** 對話模組：輸入區、對話清單、訊息氣泡、記憶側欄、Markdown、助理人設、快捷指令。 */
 export default {
   empty: {
     title: "Apiapia 已就緒，開始新的對話吧",
@@ -96,10 +95,7 @@ export default {
 
   history: {
     newChat: "新增對話",
-    /** 底欄圖標下的短標籤，與「新增對話」區分以適配 320px 寬度 */
     newChatShort: "新增",
-    /** 404 / 错误边界里「回对话页」按钮的文案。与 newChat 区分：
-     *  那是「开一个空白会话」，这里是「离开当前页面回到会话」。 */
     backToChat: "返回對話",
     untitled: "新增對話",
     search: "搜尋歷史對話",
@@ -231,18 +227,15 @@ export default {
     expand: "檢視記憶",
   },
 
-  /** 記憶即時提示 */
   memory: {
     updated: "🧠 記憶已更新",
     badgePrefix: "已更新記憶：",
   },
 
-  /** 分支與多版本翻頁 */
   branch: {
     prevVersion: "上一版本",
     nextVersion: "下一版本",
   },
-
 
   commands: {
     hint: "快捷提示詞指令（方向鍵選擇，Enter / Tab 採用）",
@@ -301,7 +294,6 @@ export default {
     sourceLabel: "原文:",
     translationLabel: "譯文:",
     pronounceSource: "朗讀原文",
-    /** 卡片名整體。{lang} 由 ISO 語言碼查出的語言名填入（見 WordCard.tsx）。 */
     cardLabel: "{lang}卡片",
     ttsReady: "點讀發音已就緒",
     phoneticUk: "英",
@@ -330,7 +322,6 @@ export default {
     noCachedContent: "該檔案僅在歷史記錄中記錄了檔名，無快取內容可供下載。",
     downloadFile: "下載檔案",
   },
-  /** 智慧翻譯模式（vocab_tutor / 雙向互譯）。與「詞彙導師」人設分開管理。 */
   translate: {
     bannerLabel: "目前模式：智慧翻譯",
       bannerPair: "（{src} ⇋ {lang} 雙向互譯）",
@@ -345,7 +336,6 @@ export default {
     menuTitle: "智慧翻譯",
     menuDesc: "全語言雙向互譯，附語法講解",
     placeholder: "輸入需要翻譯的單字、片語或句子…",
-    /** 語種名稱。鍵為 ISO 639-1，值必須是該語言的自稱 */
     langs: {
       en: "英語",
       ja: "日語",

@@ -1,4 +1,3 @@
-/** 長期記憶庫頁面文案。 */
 export default {
   title: "記憶庫",
 
@@ -62,7 +61,6 @@ export default {
     desc: "修改該筆記憶後，AI 將在後續所有對話中以新內容作為長期參考依據。",
     label: "記憶內容",
     placeholder: "修改記憶內容…",
-    /** ⌘ 只有 macOS 才正確，Windows 使用者應看到 Ctrl。 */
     shortcutMac: "⌘ + Enter 完成修改",
     shortcutOther: "Ctrl + Enter 完成修改",
     charCount: "{count} 字",

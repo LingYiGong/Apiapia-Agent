@@ -1,6 +1,5 @@
 """Background pattern synthesis & long-term trait extraction (writes via extraction.py dedup pipeline)."""
 
-import json
 import logging
 import asyncio
 import contextvars

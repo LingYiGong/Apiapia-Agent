@@ -7,7 +7,6 @@ import memory from "./memory";
 import settings from "./settings";
 import usage from "./usage";
 
-/** English copy tree */
 import type { Widen } from "../../types";
 import type { messages as zhCN } from "../zh-CN";
 

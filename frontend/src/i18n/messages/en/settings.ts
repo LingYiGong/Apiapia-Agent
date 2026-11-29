@@ -1,4 +1,3 @@
-/** Preferences page, model pickers, appearance, save bar. */
 export default {
   title: "Preferences",
   adminBadge: "Admin",
@@ -8,7 +7,6 @@ export default {
     avatarMenuHeading: "Appearance",
   },
 
-  /** The three theme options, shared with components/common/ThemeSegments.tsx. */
   themeToggle: {
     tooltip: "Change appearance (currently: {current})",
     srApple: "Change appearance theme",
@@ -99,7 +97,6 @@ export default {
     },
   },
 
-  /** Custom Instructions */
   customInstructions: {
     groupLabel: "Custom Instructions",
     aboutUserLabel: "What would you like the assistant to know about you?",
@@ -147,14 +144,12 @@ export default {
     selectAria: "Choose {kind}{current}",
     selectAriaCurrent: ", currently {name}",
     title: "Choose {kind}",
-    /** A11y description for the mobile bottom sheet (visually hidden). */
     sheetDesc: "Pick a {kind} by tier, or search by name and vendor.",
     current: "Current: {name}",
     searchAria: "Search {kind}",
     searchPh: "Search {kind}",
     clearSearch: "Clear search",
     listAria: "{kind} list",
-    /** A11y name for the tier-card grid (role="group"). */
     tierGroupAria: "{kind} tier filters",
     noMatch: "No matching {kind}",
     searchAll: "Search all models in Custom",
@@ -172,21 +167,15 @@ export default {
     syncedButEmpty: "The backend synced but found no models. Check that the credentials in .env are valid.",
   },
 
-  /** Model selection guidance: price tiers and reasons */
   modelGuide: {
-    /** The "Free" tier: the three pinned free entries. */
     groupFree: "Free",
 
-    /** The "Normal" tier: curated everyday value models. */
     groupNormal: "Normal",
 
-    /** The "Smart" tier: curated flagship models. */
     groupSmart: "Smart",
 
-    /** The "Custom" tier: no tier filter, browse the whole catalog. */
     groupCustom: "Custom",
 
-    /** One-line explanations shown on the four tier cards. */
     tierDesc: {
       free: "Three free picks, zero cost",
       normal: "Curated daily drivers with strong value",
@@ -194,17 +183,14 @@ export default {
       custom: "Search and filter the entire catalog",
     },
 
-    /** Price tier, bucketed roughly by published list price. Answers "is it expensive?" */
     price: {
       free: "Free",
       budget: "Budget",
       standard: "Standard",
       premium: "Flagship",
-      /** Tooltip for the exact-price badge: USD per million tokens. */
       perMillion: "Input / output, per 1M tokens (USD)",
     },
 
-    /** Curated picks. Keys mirror the constants in lib/modelGuide.ts. */
     reason: {
       nemotronUltra: "[Flagship Reasoning] 550B-total / 55B-active MoE built for long-horizon agents and complex deduction; long-context, text-only.",
       nemotron35Vl: "[Free Multimodal Flagship] NVIDIA 3.5 Super VL, a 12B-active MoE with native multimodality; the top free pick for vision and long-context work.",

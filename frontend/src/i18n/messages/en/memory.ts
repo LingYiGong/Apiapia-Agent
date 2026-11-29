@@ -1,4 +1,3 @@
-/** Long-term memory library page. */
 export default {
   title: "Memory",
 
@@ -13,7 +12,6 @@ export default {
   section: {
     searchResults: "Results",
     all: "All memories",
-    /** Item count after a group heading, e.g. "Last 24 hours (12)". */
     count: "({count})",
   },
 
@@ -63,7 +61,6 @@ export default {
     desc: "Update this memory item. The assistant will reference the revised fact in future conversations.",
     label: "Memory content",
     placeholder: "Edit the memory…",
-    /** ⌘ is only correct on macOS; Windows users should see Ctrl. */
     shortcutMac: "⌘ + Enter to save",
     shortcutOther: "Ctrl + Enter to save",
     charCount: "{count} characters",

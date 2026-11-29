@@ -1,9 +1,4 @@
-/**
- * 聊天模块文案：输入区、会话侧栏、消息气泡、记忆侧栏、Markdown 渲染器、
- * 助手人设与快捷指令。
- */
 export default {
-  /** 空对话与无障碍播报 */
   empty: {
     title: "Apiapia 已就绪，开始新的对话吧",
     description: "一只有长期记忆的智能猫咪助理，在持续交流中理解您的习惯与偏好。",
@@ -13,7 +8,6 @@ export default {
     logLabel: "对话消息",
   },
 
-  /** 输入区 */
   composer: {
     placeholderChat: "询问 Apiapia",
     placeholderImage: "描述你的图片",
@@ -42,7 +36,6 @@ export default {
     noMultimodalModel: "当前模型不支持图片识别，且没有可用的多模态模型，图片可能无法被识别",
   },
 
-  /** 「+」创作菜单 */
   creation: {
     menuLabel: "功能与创作菜单",
     sectionTitle: "创作与能力扩展",
@@ -52,9 +45,6 @@ export default {
     camera: "相机",
     file: "文件",
     imageGen: "生成图片",
-    /* 窄屏抽屉里这几行说明文字必须单行（≤20 汉字），否则行高翻倍、
-       抽屉超出一屏、最后一行被安全区压住。改文案前先看 ChatArea 的
-       CreationMenuRow 注释。 */
     imageGenDesc: "输入描述，生成高品质创意图像",
     videoGen: "生成视频",
     videoGenDesc: "输入场景描述，生成动态视频内容",
@@ -63,7 +53,6 @@ export default {
     videoBlockedTitle: "当前账号处于体验模式，暂不支持使用 AI 视频生成功能。如需开通，请联系管理员获取完整权限。",
   },
 
-  /** 联网检索模式（与 hooks/useWebSearchMode.ts 共用同一套文案） */
   webSearch: {
     title: "联网检索",
     modeAuto: "自动判断",
@@ -80,7 +69,6 @@ export default {
     toastOffDesc: "仅基于模型自身知识库回答",
   },
 
-  /** 语音输入 */
   speech: {
     voiceInput: "语音输入",
     stopRecording: "停止录音",
@@ -96,7 +84,6 @@ export default {
     transcribeFailed: "语音识别失败，请检查网络后重试",
     limitReached: "已达 {seconds} 秒上限，正在转写",
     meterLabel: "麦克风音量",
-    /** 浏览器拒绝麦克风时按 DOMException 分类给出的可执行建议 */
     micDenied: "麦克风权限被拒绝，请在浏览器设置中允许本站使用麦克风",
     micNotFound: "未检测到麦克风设备，请检查设备连接",
     micBusy: "麦克风被其他程序占用，请关闭占用程序后重试",
@@ -105,13 +92,9 @@ export default {
     unknownError: "未知错误",
   },
 
-  /** 会话侧栏 / 历史页 */
   history: {
     newChat: "新建对话",
-    /** 底栏图标下的四字短标签，与「新建对话」区分以适配 320px 宽度 */
     newChatShort: "新建",
-    /** 404 / 错误边界里「回对话页」按钮的文案。与 newChat 区分：
-     *  那是「开一个空白会话」，这里是「离开当前页面回到会话」。 */
     backToChat: "返回对话",
     untitled: "新建对话",
     search: "搜索历史对话",
@@ -147,20 +130,17 @@ export default {
     renamePh: "请输入新标题",
   },
 
-  /** 侧栏折叠与控制 */
   sidebar: {
     collapse: "收起侧栏",
     expand: "展开侧栏",
   },
 
-  /** 移动端头部 */
   header: {
     currentModel: "当前模型：",
     memoryCountTip: "查看当前对话使用的 {count} 条关联记忆",
     memoryCountLabel: "条关联记忆，点击查看",
   },
 
-  /** 消息气泡内的操作与元信息 */
   message: {
     copy: "复制",
     copied: "已复制",
@@ -220,7 +200,6 @@ export default {
     suggestedQuestions: "推荐追问：",
   },
 
-  /** 聊天气泡里的动作失败反馈 */
   errors: {
     emptyEdit: "消息内容不能为空",
     regenerateNoSource: "未找到对应的提问记录，无法重新生成",
@@ -229,7 +208,6 @@ export default {
     memoryTogglePersistFailed: "记忆开关未能保存到服务器，刷新后会恢复原状态",
   },
 
-  /** 本轮对话召回的记忆 */
   recall: {
     title: "本次关联记忆",
     sheetTitle: "本次关联记忆",
@@ -248,20 +226,16 @@ export default {
     expand: "查看记忆",
   },
 
-  /** 记忆实时提示 */
   memory: {
     updated: "🧠 记忆已更新",
     badgePrefix: "已更新记忆：",
   },
 
-  /** 分支与多版本翻页 */
   branch: {
     prevVersion: "上一版本",
     nextVersion: "下一版本",
   },
 
-
-  /** 「/」快捷指令。key 与 config/promptCommands.ts 一一对应 */
   commands: {
     hint: "快捷提示词指令（方向键选择，Enter / Tab 采纳）",
     count: "{count} 个指令",
@@ -295,7 +269,6 @@ export default {
     },
   },
 
-  /** Markdown 渲染器 */
   markdown: {
     imageAlt: "图片",
     imageZoom: "点击放大查看原图",
@@ -324,7 +297,6 @@ export default {
     aiVideoTitle: "AI 生成视频",
   },
 
-  /** 单词卡 */
   wordCard: {
     generating: "单词卡生成中…",
     copyWord: "复制单词",
@@ -342,13 +314,10 @@ export default {
     sourceLabel: "原文:",
     translationLabel: "译文:",
     pronounceSource: "朗读原文",
-    /** 卡片名整体。{lang} 由 ISO 语言码查出的语言名填入（见 WordCard.tsx）。 */
     cardLabel: "{lang}卡片",
     ttsReady: "点读发音已就绪",
-    /** 音标前面的英/美缩写标 */
     phoneticUk: "英",
     phoneticUs: "美",
-    /** 单词卡语言标签。key 为 ISO 639-1 语言码，未收录时回退大写语言码。 */
     langEn: "英语",
     langJa: "日语",
     langFr: "法语",
@@ -362,7 +331,6 @@ export default {
     langAr: "阿拉伯语",
   },
 
-  /** 附件缩略图与文件预览 */
   media: {
     zoomAlt: "放大查看 {alt}",
     clickToPreview: "点击查看预览",
@@ -374,13 +342,6 @@ export default {
     noCachedContent: "该文件仅在历史记录中记录了文件名，无缓存内容可供下载。",
     downloadFile: "下载文件",
   },
-  /**
-   * 智能翻译模式（vocab_tutor / 双向互译）。
-   *
-   * 单独成组而不是并进 persona：这一组描述的是**翻译模式**的横幅与语种芯片，
-   * 与「词汇导师」这个人设是两件事 —— 早期把它们混用，导致界面上渲染出
-   * 「点读卡片」当字段标签这种明显不对的东西。
-   */
   translate: {
     bannerLabel: "当前模式：智能翻译",
       bannerPair: "（{src} ⇋ {lang} 双向互译）",
@@ -395,7 +356,6 @@ export default {
     menuTitle: "智能翻译",
     menuDesc: "全语种双向互译，附语法讲解",
     placeholder: "输入需要翻译的单词、短语或句子…",
-    /** 语种名。键为 ISO 639-1，值必须是该语言自己的自称 */
     langs: {
       en: "英语",
       ja: "日语",

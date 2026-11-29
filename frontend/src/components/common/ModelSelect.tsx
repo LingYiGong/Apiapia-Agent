@@ -41,7 +41,6 @@ interface ModelSelectProps {
   isVocabMode?: boolean;
 }
 
-/** 语言模型选择器（按免费 / 正常 / 聪明 / 自定义四档筛选，底层共用 <ModelPicker>）。 */
 export const ModelSelect: React.FC<ModelSelectProps> = ({
   value,
   onChange,
@@ -55,9 +54,7 @@ export const ModelSelect: React.FC<ModelSelectProps> = ({
   const options = useMemo(() => toChatModelOptions(models, isVocabMode), [models, isVocabMode]);
 
   const filterGroups = useMemo<ModelFilterGroup[]>(() => {
-    // 目录还没加载出来时**一个分组都不给**。ModelPicker 的自动选组只在
-    // 「有可选分组」时挑一次并上锁；若此时只递一个 available 的「自定义」，
-    // 它会立刻锁定在「自定义」，之后目录到了也不会再切到当前模型所属推荐档。
+    // Return empty until catalog loads so ModelPicker does not lock onto "custom".
     if (options.length === 0) return [];
 
     const tiers: Array<Omit<ModelFilterGroup, "count" | "distinctCount" | "available">> = [
@@ -66,7 +63,6 @@ export const ModelSelect: React.FC<ModelSelectProps> = ({
         label: t("settings.modelGuide.groupFree"),
         description: t("settings.modelGuide.tierDesc.free"),
         icon: Coins,
-        // 只保留三个置顶免费入口，其余免费模型仍在「自定义」里。
         match: (o) => getModelTier(o) === "free",
       },
       {
@@ -74,7 +70,6 @@ export const ModelSelect: React.FC<ModelSelectProps> = ({
         label: t("settings.modelGuide.groupNormal"),
         description: t("settings.modelGuide.tierDesc.normal"),
         icon: Gauge,
-        // 精选日常性价比模型，不把整个付费目录倒进来。
         match: (o) => getModelTier(o) === "normal",
       },
       {
@@ -82,7 +77,6 @@ export const ModelSelect: React.FC<ModelSelectProps> = ({
         label: t("settings.modelGuide.groupSmart"),
         description: t("settings.modelGuide.tierDesc.smart"),
         icon: Brain,
-        // 精选旗舰，同系列的旧版与变体只在「自定义」里出现。
         match: (o) => getModelTier(o) === "smart",
       },
       {

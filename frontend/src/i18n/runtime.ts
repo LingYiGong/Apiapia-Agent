@@ -1,7 +1,3 @@
-/**
- * 翻译运行时的纯函数部分（不依赖 React）。
- */
-
 import { messages as zhCN } from "./messages/zh-CN";
 import { messages as zhTW } from "./messages/zh-TW";
 import { messages as en } from "./messages/en";
@@ -9,24 +5,16 @@ import { messages as ja } from "./messages/ja";
 import type { Locale, LocaleMeta, MessageKeys, PluralKeys, TranslateValues, Widen } from "./types";
 import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, isLocale } from "./types";
 
-/** 文案树的类型基准，取自 zh-CN。 */
 export type Messages = Widen<typeof zhCN>;
-
-/** 全部合法的文案键。写错的键在这一层就被 tsc 拦下。 */
 export type MessageKey = MessageKeys<Messages>;
-
-/** 带 `_one` / `_other` 复数档的文案，其基键。 */
 export type PluralKey = PluralKeys<Messages>;
 
-/** 对外的翻译函数接口 */
 export interface Translator {
   (key: MessageKey, values?: TranslateValues): string;
-  /** 按 count 选 `_one` / `_other`；缺哪档退回另一档，再退回基键。 */
   plural(key: PluralKey, count: number, values?: TranslateValues): string;
   readonly locale: Locale;
 }
 
-/** 构造期的可变形态。挂完属性后再 as 成只读的 Translator。 */
 type WritableTranslator = {
   (key: string, values?: TranslateValues): string;
   plural: (key: string, count: number, values?: TranslateValues) => string;
@@ -45,9 +33,8 @@ export const LOCALE_META: Record<Locale, LocaleMeta> = {
     nativeName: "简体中文",
     englishName: "Simplified Chinese",
     intlTag: "zh-CN",
-    /** 翻译功能里代表本端语言的短代号。用于 "中 ⇋ 日" 这类紧凑排版。 */
     shortName: "中",
-    /** ISO 639-1。要发给模型，所以不能是 zh-CN 这种带地区的标签。 */
+    /** ISO 639-1 (without region) for model prompts. */
     isoCode: "zh",
   },
   "zh-TW": {

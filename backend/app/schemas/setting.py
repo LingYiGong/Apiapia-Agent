@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from datetime import datetime
 from typing import Optional
 
@@ -24,9 +24,9 @@ class UserSettingResponse(BaseModel):
     user_id: str
     default_model: Optional[str] = None
     memory_model: Optional[str] = "openai/gpt-4o-mini"
-    consolidation_model: Optional[str] = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    consolidation_model: Optional[str] = None
 
-    @field_validator("default_model", mode="after")
+    @field_validator("default_model", "consolidation_model", mode="after")
     @classmethod
     def resolve_default_model(cls, v: Optional[str]) -> str:
         if not v:
@@ -46,5 +46,4 @@ class UserSettingResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

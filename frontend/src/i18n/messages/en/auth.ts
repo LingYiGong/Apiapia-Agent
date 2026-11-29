@@ -1,4 +1,3 @@
-/** Sign-in / registration page. */
 export default {
   brandSuffix: "Assistant",
   loginTitle: "Sign in to Apiapia",

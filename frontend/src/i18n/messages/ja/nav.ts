@@ -1,4 +1,3 @@
-/** ナビゲーション文言。config/navigation.ts の NAV_ITEMS と 1 対 1。 */
 export default {
   newChat: "新しいチャット",
   chat: {

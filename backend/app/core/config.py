@@ -2,7 +2,7 @@ from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from urllib.parse import quote
 
 from pydantic import Field, model_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 
@@ -106,10 +106,11 @@ class Settings(BaseSettings):
     SPEECH_MAX_AUDIO_BYTES: int = 25 * 1024 * 1024
     SPEECH_MAX_TEXT_CHARS: int = 4000
 
-    class Config:
-        case_sensitive = True
-        env_file = ".env"
-        extra = "ignore"
+    model_config = SettingsConfigDict(
+        case_sensitive=True,
+        env_file=".env",
+        extra="ignore",
+    )
 
     @model_validator(mode="after")
     def _assemble_database_urls(self) -> "Settings":

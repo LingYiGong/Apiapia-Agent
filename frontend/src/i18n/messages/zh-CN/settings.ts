@@ -1,4 +1,3 @@
-/** 偏好设置页、模型选择器、主题与保存条文案。 */
 export default {
   title: "偏好设置",
   adminBadge: "管理员",
@@ -8,7 +7,6 @@ export default {
     avatarMenuHeading: "外观风格",
   },
 
-  /** 主题三档，与 components/common/ThemeSegments.tsx 共用 */
   themeToggle: {
     tooltip: "切换外观（当前：{current}）",
     srApple: "切换外观主题",
@@ -79,7 +77,6 @@ export default {
     engineValue: "PostgreSQL · pgvector",
   },
 
-  /** 系统人设与采样温度 */
   persona: {
     groupLabel: "系统提示词 (System Prompt)",
     groupDesc: "默认人设与全局指导原则",
@@ -101,7 +98,6 @@ export default {
     },
   },
 
-  /** 自定义指令 (Custom Instructions) */
   customInstructions: {
     groupLabel: "自定义指令 (Custom Instructions)",
     aboutUserLabel: "希望助理了解您的哪些背景信息？（关于您）",
@@ -112,7 +108,6 @@ export default {
     responseStylePlaceholder: "例如：请开门见山，避免冗余客套；写代码时请包含完整的 TypeScript 类型标注；复杂方案请分步骤阐述。",
   },
 
-  /** 保存条（桌面固定条 + 移动悬浮条） */
   saveBar: {
     saved: "已保存",
     dirty: "未保存更改",
@@ -128,7 +123,6 @@ export default {
     saveFailed: "保存设置失败",
   },
 
-  /** 模型目录同步按钮 */
   sync: {
     tooltip: "同步可用{scope}列表",
     label: "同步列表",
@@ -136,7 +130,6 @@ export default {
     sr: "同步{scope}列表",
   },
 
-  /** 模型条目上的能力 / 计费徽章 */
   modelBadges: {
     freeModel: "免费模型",
     paidModel: "API 计费",
@@ -146,21 +139,18 @@ export default {
     notSynced: "未在已同步列表中",
   },
 
-  /** 通用 ModelPicker */
   picker: {
     placeholder: "请选择模型",
     loading: "加载中…",
     selectAria: "选择{kind}{current}",
     selectAriaCurrent: "，当前 {name}",
     title: "选择{kind}",
-    /** 移动端底部抽屉的无障碍描述（视觉隐藏，抽屉没有可见副标题） */
     sheetDesc: "按等级挑选{kind}，或直接搜索名称与厂商。",
     current: "当前: {name}",
     searchAria: "搜索{kind}",
     searchPh: "搜索{kind}",
     clearSearch: "清除搜索",
     listAria: "{kind}列表",
-    /** 等级卡片区（role="group"）的无障碍名称 */
     tierGroupAria: "{kind}等级筛选",
     noMatch: "未找到匹配的{kind}",
     searchAll: "在「自定义」中搜索全部模型",
@@ -172,7 +162,6 @@ export default {
     languageKind: "语言模型",
   },
 
-  /** 各类模型选择器的空状态 */
   pickerEmpty: {
     notSynced: "{kind}列表尚未同步，请点击列表上方的「同步列表」按钮完成一次同步。",
     trialNoFree:
@@ -180,21 +169,15 @@ export default {
     syncedButEmpty: "后端已同步但无可用模型，请检查 .env 中的服务凭证是否有效。",
   },
 
-  /** 推荐模型的选型引导：价格档与推荐理由 */
   modelGuide: {
-    /** 等级卡片里的「免费」一档：置顶的三个免费入口 */
     groupFree: "免费",
 
-    /** 等级卡片里的「正常」一档：精选的日常性价比模型 */
     groupNormal: "正常",
 
-    /** 等级卡片里的「聪明」一档：精选的旗舰模型 */
     groupSmart: "聪明",
 
-    /** 等级卡片里的「自定义」一档：不做等级筛选，浏览全部 */
     groupCustom: "自定义",
 
-    /** 四个等级卡片的一行说明 */
     tierDesc: {
       free: "三个免费首选，零成本体验",
       normal: "精选日常主力，兼顾能力与价格",
@@ -202,17 +185,14 @@ export default {
       custom: "搜索并筛选全部模型",
     },
 
-    /** 价格档：按厂商公开列表价粗分，只回答「贵不贵」 */
     price: {
       free: "免费",
       budget: "低价",
       standard: "标准",
       premium: "旗舰",
-      /** 精确价格徽章的提示：单位是美元 / 百万 tokens */
       perMillion: "输入 / 输出，每百万 tokens（USD）",
     },
 
-    /** 精选画像的选型理由。键名与 lib/modelGuide.ts 的常量对应。 */
     reason: {
       nemotronUltra: "【旗舰级推理】550B 总参 / 55B 激活的 MoE，长程 Agent 与复杂逻辑推演能力突出，超长上下文、纯文本输入。",
       nemotron35Vl: "【免费多模态旗舰】NVIDIA 3.5 Super VL，12B 激活的 MoE，原生多模态，免费档里的视觉与长文本首选。",

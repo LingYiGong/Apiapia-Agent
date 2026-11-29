@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 from typing import Optional
 
@@ -29,13 +29,12 @@ class MessageResponse(MessageBase):
     parent_id: Optional[str] = None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ConversationBase(BaseModel):
     title: Optional[str] = "新建对话"
-    model: Optional[str] = "gpt-4o-mini"
+    model: Optional[str] = None
     is_pinned: Optional[bool] = False
     pin_order: Optional[int] = 0
 
@@ -61,5 +60,4 @@ class ConversationResponse(ConversationBase):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

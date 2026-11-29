@@ -6,25 +6,22 @@ import json
 import logging
 import re
 import struct
-import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from app.core.config import settings
+from app.core.net import get_http_client
 from app.services.catalog import read_json_catalog, write_json_catalog
 
 logger = logging.getLogger("speech_service")
 
-#: Persistent synced audio models file.
 SYNCED_AUDIO_MODELS_FILE = Path(__file__).resolve().parent.parent.parent / "synced_audio_models.json"
 
-#: Supported audio model capabilities.
 CAPABILITY_STT = "stt"
 CAPABILITY_TTS = "tts"
 
-#: OpenRouter's ``output_modalities`` query value for each capability.
 MODALITY_QUERY_BY_CAPABILITY: Dict[str, str] = {
     CAPABILITY_STT: "transcription",
     CAPABILITY_TTS: "speech",
@@ -32,7 +29,6 @@ MODALITY_QUERY_BY_CAPABILITY: Dict[str, str] = {
 
 UPSTREAM_TIMEOUT_SECONDS = 90.0
 
-#: MIME types supported for audio uploads, keyed by file extension.
 AUDIO_MIME_BY_EXTENSION: Dict[str, str] = {
     "webm": "audio/webm",
     "mp3": "audio/mpeg",
@@ -265,73 +261,74 @@ class SpeechService:
             return fetched
 
         headers = {"Authorization": f"Bearer {self.api_key}"}
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            for capability in (CAPABILITY_STT, CAPABILITY_TTS):
-                modality = MODALITY_QUERY_BY_CAPABILITY[capability]
-                try:
-                    resp = await client.get(
-                        f"{self.base_url}/models",
-                        params={"output_modalities": modality},
-                        headers=headers,
+        client = get_http_client()
+        for capability in (CAPABILITY_STT, CAPABILITY_TTS):
+            modality = MODALITY_QUERY_BY_CAPABILITY[capability]
+            try:
+                resp = await client.get(
+                    f"{self.base_url}/models",
+                    params={"output_modalities": modality},
+                    headers=headers,
+                    timeout=20.0,
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        "Audio model lookup failed for %s (output_modalities=%s) [%s]",
+                        capability, modality, resp.status_code,
                     )
-                    if resp.status_code != 200:
-                        logger.warning(
-                            "Audio model lookup failed for %s (output_modalities=%s) [%s]",
-                            capability, modality, resp.status_code,
-                        )
+                    continue
+
+                data = resp.json()
+                raw = (data.get("data") or []) if isinstance(data, dict) else []
+                logger.info(
+                    "Audio model lookup %s (output_modalities=%s): %d models",
+                    capability, modality, len(raw),
+                )
+                for item in raw:
+                    if not isinstance(item, dict):
+                        continue
+                    mid = item.get("id")
+                    if not mid:
                         continue
 
-                    data = resp.json()
-                    raw = (data.get("data") or []) if isinstance(data, dict) else []
-                    logger.info(
-                        "Audio model lookup %s (output_modalities=%s): %d models",
-                        capability, modality, len(raw),
-                    )
-                    for item in raw:
-                        if not isinstance(item, dict):
-                            continue
-                        mid = item.get("id")
-                        if not mid:
-                            continue
+                    name = item.get("name") or mid
+                    desc = str(item.get("description") or "")[:120]
 
-                        name = item.get("name") or mid
-                        desc = str(item.get("description") or "")[:120]
+                    is_free = self.is_free_audio_model(mid)
+                    pricing = item.get("pricing")
+                    if isinstance(pricing, dict):
+                        # Unlike the images endpoint, the models feed does
+                        # price audio models, so a zero rate is authoritative
+                        # rather than something an operator has to declare.
+                        if pricing.get("prompt") in (0, "0", 0.0) and pricing.get(
+                            "completion"
+                        ) in (0, "0", 0.0):
+                            is_free = True
 
-                        is_free = self.is_free_audio_model(mid)
-                        pricing = item.get("pricing")
-                        if isinstance(pricing, dict):
-                            # Unlike the images endpoint, the models feed does
-                            # price audio models, so a zero rate is authoritative
-                            # rather than something an operator has to declare.
-                            if pricing.get("prompt") in (0, "0", 0.0) and pricing.get(
-                                "completion"
-                            ) in (0, "0", 0.0):
-                                is_free = True
+                    supported_voices = item.get("supported_voices")
+                    if not isinstance(supported_voices, list):
+                        supported_voices = None
 
-                        supported_voices = item.get("supported_voices")
-                        if not isinstance(supported_voices, list):
-                            supported_voices = None
-
-                        fetched.append({
-                            "id": mid,
-                            "name": name,
-                            "provider": "openrouter",
-                            "description": desc,
-                            "is_free": is_free,
-                            "capability": capability,
-                            # Voices are per-model and change whenever the
-                            # upstream adds a provider. Persisting them with the
-                            # catalog is what lets /speech/voices answer without
-                            # a live lookup on the request path.
-                            "supported_voices": (
-                                [str(v) for v in supported_voices] if supported_voices else None
-                            ),
-                        })
-                except Exception as e:
-                    logger.warning(
-                        "Audio model lookup error for %s (output_modalities=%s): %s",
-                        capability, modality, e,
-                    )
+                    fetched.append({
+                        "id": mid,
+                        "name": name,
+                        "provider": "openrouter",
+                        "description": desc,
+                        "is_free": is_free,
+                        "capability": capability,
+                        # Voices are per-model and change whenever the
+                        # upstream adds a provider. Persisting them with the
+                        # catalog is what lets /speech/voices answer without
+                        # a live lookup on the request path.
+                        "supported_voices": (
+                            [str(v) for v in supported_voices] if supported_voices else None
+                        ),
+                    })
+            except Exception as e:
+                logger.warning(
+                    "Audio model lookup error for %s (output_modalities=%s): %s",
+                    capability, modality, e,
+                )
 
         return fetched
 
@@ -505,13 +502,14 @@ class SpeechService:
         )
 
         try:
-            async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT_SECONDS) as client:
-                response = await client.post(
-                    url,
-                    headers=self._headers(),
-                    data=data,
-                    files={"file": (name, audio, mime)},
-                )
+            client = get_http_client()
+            response = await client.post(
+                url,
+                headers=self._headers(),
+                data=data,
+                files={"file": (name, audio, mime)},
+                timeout=UPSTREAM_TIMEOUT_SECONDS,
+            )
         except httpx.TimeoutException:
             # The upstream cut us off at its own ~60s ceiling, or the upload was
             # too slow to arrive. Splitting the recording and retrying is the fix.
@@ -652,11 +650,13 @@ class SpeechService:
         )
 
         try:
-            async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT_SECONDS) as client:
-                response = await client.post(
-                    url, headers={**self._headers(), "Content-Type": "application/json"},
-                    json=payload,
-                )
+            client = get_http_client()
+            response = await client.post(
+                url,
+                headers={**self._headers(), "Content-Type": "application/json"},
+                json=payload,
+                timeout=UPSTREAM_TIMEOUT_SECONDS,
+            )
         except httpx.TimeoutException:
             raise SpeechError("语音合成超时，请缩短文本后重试", 504)
         except httpx.RequestError as exc:

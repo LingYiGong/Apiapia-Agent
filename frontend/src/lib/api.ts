@@ -37,13 +37,7 @@ export function removeToken() {
   }
 }
 
-/**
- * URL for a persisted generated image.
- *
- * The JWT travels as a query parameter because an <img src> request cannot carry
- * an Authorization header, and lazy loading requires a plain URL. The backend
- * responds with Referrer-Policy: no-referrer so the token cannot leak.
- */
+/** JWT travels as a query param for <img src>; backend sets Referrer-Policy: no-referrer. */
 export function getMediaImageUrl(imageId: string, download = false): string {
   const base = getApiBase();
   const token = getToken();
@@ -54,9 +48,6 @@ export function getMediaImageUrl(imageId: string, download = false): string {
   return `${base}/media/images/${imageId}${qs ? `?${qs}` : ""}`;
 }
 
-/**
- * URL for a persisted generated video.
- */
 export function getMediaVideoUrl(videoId: string, download = false): string {
   const base = getApiBase();
   const token = getToken();
@@ -67,12 +58,7 @@ export function getMediaVideoUrl(videoId: string, download = false): string {
   return `${base}/media/videos/${videoId}${qs ? `?${qs}` : ""}`;
 }
 
-/**
- * Error carrying the HTTP status, so callers can tell an auth failure apart
- * from a transient one. A bare `Error` is deliberately left ambiguous: network
- * failures reject with a `TypeError` before any status exists, so
- * `err instanceof ApiError` is the reliable "we got a response" test.
- */
+/** Error carrying the HTTP status (network failures reject with TypeError instead). */
 export class ApiError extends Error {
   status: number;
 
@@ -83,7 +69,6 @@ export class ApiError extends Error {
   }
 }
 
-/** 会话失效统一处理：清理 token 并重定向至登录页。 */
 function handleUnauthorized() {
   removeToken();
   if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
@@ -91,7 +76,6 @@ function handleUnauthorized() {
   }
 }
 
-/** 注入当前语言偏好的 Accept-Language 请求头。 */
 function localeHeaders(headers: Headers): void {
   headers.set("Accept-Language", acceptLanguageHeader());
 }

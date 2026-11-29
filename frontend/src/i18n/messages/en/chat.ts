@@ -1,4 +1,3 @@
-/** Chat: composer, conversation list, message bubbles, recall sidebar, Markdown, personas, slash commands. */
 export default {
   empty: {
     title: "Apiapia is ready. Let's start a conversation.",
@@ -55,7 +54,6 @@ export default {
       "This account is in trial mode, so AI video generation isn't available yet. Ask an administrator for full access.",
   },
 
-  /** Web-search modes; the same wording backs hooks/useWebSearchMode.ts. */
   webSearch: {
     title: "Web search",
     modeAuto: "Automatic",
@@ -87,7 +85,6 @@ export default {
     transcribeFailed: "Transcription failed. Check your connection and try again.",
     limitReached: "Reached the {seconds}s limit, transcribing now",
     meterLabel: "Microphone level",
-    /** Actionable advice per getUserMedia rejection name. */
     micDenied: "Microphone access was denied. Allow this site to use the microphone in your browser settings.",
     micNotFound: "No microphone was found. Check that it's connected.",
     micBusy: "The microphone is in use by another program. Close it and try again.",
@@ -98,10 +95,7 @@ export default {
 
   history: {
     newChat: "New chat",
-    /** Tab-bar label under the icon; shorter than "New chat" so it fits at 320px. */
     newChatShort: "New",
-    /** 404 / 错误边界里「回对话页」按钮的文案。与 newChat 区分：
-     *  那是「开一个空白会话」，这里是「离开当前页面回到会话」。 */
     backToChat: "Back to chat",
     untitled: "New chat",
     search: "Search conversations",
@@ -233,20 +227,16 @@ export default {
     expand: "View memories",
   },
 
-  /** Real-time memory events */
   memory: {
     updated: "🧠 Memory updated",
     badgePrefix: "Memory updated: ",
   },
 
-  /** Branch navigation */
   branch: {
     prevVersion: "Previous version",
     nextVersion: "Next version",
   },
 
-
-  /** Slash commands. Keys match config/promptCommands.ts one to one. */
   commands: {
     hint: "Quick prompts (arrow keys to browse, Enter / Tab to insert)",
     count: "{count} commands",
@@ -325,7 +315,6 @@ export default {
     sourceLabel: "Source:",
     translationLabel: "Translation:",
     pronounceSource: "Read source aloud",
-    /** Whole card label. {lang} is filled from the ISO language code (see WordCard.tsx). */
     cardLabel: "{lang} card",
     ttsReady: "Tap to read aloud",
     phoneticUk: "UK",
@@ -354,14 +343,6 @@ export default {
     noCachedContent: "Only the filename was recorded in history; no cached content is available for download.",
     downloadFile: "Download file",
   },
-  /**
-   * Smart translate mode (vocab_tutor / two-way translation).
-   *
-   * Kept separate from `persona` on purpose: these describe the translate-mode
-   * banner and language chips, which are a different thing from the
-   * "Vocabulary tutor" persona. Mixing the two once produced visible nonsense —
-   * a persona badge rendered as a field label.
-   */
   translate: {
     bannerLabel: "Current mode: Smart translate",
       bannerPair: "({src} ⇋ {lang}, both ways)",
@@ -376,7 +357,6 @@ export default {
     menuTitle: "Smart translate",
     menuDesc: "Two-way translation with grammar notes",
     placeholder: "Enter the word, phrase or sentence to translate…",
-    /** Language names. Keys are ISO 639-1; each value is that language's own name. */
     langs: {
       en: "English",
       ja: "Japanese",

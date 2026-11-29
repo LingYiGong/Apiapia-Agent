@@ -1,10 +1,3 @@
-/**
- * 导航文案。与 config/navigation.ts 的 NAV_ITEMS 一一对应。
- *
- * 之所以把 label/shortLabel/menuLabel/mobileTitle 抽成嵌套结构：同一入口在
- * 桌面宽屏、桌面收窄、头像菜单、移动端标题四个位置各有一份文案，英文里
- * 「对话 / Chat」这类词长差异会直接决定窄屏会不会被截断，必须能分别调整。
- */
 export default {
   newChat: "新建对话",
   chat: {

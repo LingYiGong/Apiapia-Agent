@@ -1,4 +1,3 @@
-/** 長期記憶ライブラリ画面。 */
 export default {
   title: "記憶庫",
 
@@ -62,7 +61,6 @@ export default {
     desc: "この記憶の内容を変更します。今後の会話において、システムは更新された事実に基づいてより適切な応答を提供します。",
     label: "記憶の内容",
     placeholder: "記憶の内容を編集…",
-    /** ⌘ は macOS でのみ正しい。Windows 利用者には Ctrl を見せる必要がある。 */
     shortcutMac: "⌘ + Enter で保存",
     shortcutOther: "Ctrl + Enter で保存",
     charCount: "{count} 文字",

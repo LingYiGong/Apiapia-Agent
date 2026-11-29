@@ -1,8 +1,8 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Optional
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -147,7 +147,8 @@ async def apply_memory_consolidation(
         )
         return ConsolidationApplyResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        logger.warning("Failed to apply memory consolidation for user %s: %s", current_user.id, e)
+        raise ApiError(status.HTTP_400_BAD_REQUEST, "MEMORY_CONSOLIDATE_FAILED")
 
 
 @router.post("/consolidate/rollback")
@@ -162,7 +163,8 @@ async def rollback_memory_consolidation(
         )
         return result
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        logger.warning("Failed to roll back memory consolidation for user %s: %s", current_user.id, e)
+        raise ApiError(status.HTTP_400_BAD_REQUEST, "MEMORY_ROLLBACK_FAILED")
 
 
 @router.get("/consolidate/snapshot-status", response_model=ConsolidationSnapshotStatus)
@@ -203,8 +205,8 @@ async def update_memory(
             metadata=memory_in.metadata,
         )
         return {"status": "success", "result": updated}
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "MEMORY_NOT_FOUND")
 
 
 @router.delete("/{memory_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -218,5 +220,5 @@ async def delete_memory(
             memory_service.delete_memory, user_id=current_user.id, memory_id=memory_id
         )
         return None
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "MEMORY_NOT_FOUND")

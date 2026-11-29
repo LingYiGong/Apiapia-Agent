@@ -5,7 +5,6 @@ from sqlalchemy import select
 from datetime import datetime, timezone
 from typing import Optional, Any
 from app.core.database import get_db
-from app.core.config import settings as app_settings
 from app.models.user import User
 from app.models.setting import UserSetting
 from app.schemas.setting import (

@@ -1,4 +1,3 @@
-/** Usage & billing: personal view, admin console, audit. */
 export default {
   title: "Usage & billing",
 

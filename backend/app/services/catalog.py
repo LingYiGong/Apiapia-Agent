@@ -5,12 +5,11 @@ The chat model catalog and user access entitlement checks.
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
-
-import httpx
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.core.config import settings
 from app.core.i18n import tr
+from app.core.net import get_http_client
 from app.models.user import User
 
 logger = logging.getLogger("model_catalog")
@@ -65,21 +64,36 @@ def check_user_can_use_model(user: User, model_id: str) -> bool:
     return bool(matched) and is_free_model(matched)
 
 
+#: Parsed catalog contents, keyed by resolved Path -> ((mtime_ns, size), models)
+_catalog_cache: Dict[Path, Tuple[Tuple[int, int], List[Dict[str, Any]]]] = {}
+
+
 def read_json_catalog(file_path: Path) -> List[Dict[str, Any]]:
-    """Safely read a catalog JSON list from disk."""
-    if not file_path.exists():
+    """Safely read a catalog JSON list from disk with (mtime_ns, size) caching."""
+    try:
+        stat = file_path.stat()
+    except OSError:
+        _catalog_cache.pop(file_path, None)
         return []
+
+    key = (stat.st_mtime_ns, stat.st_size)
+    cached = _catalog_cache.get(file_path)
+    if cached and cached[0] == key:
+        return [dict(m) for m in cached[1]]
+
     try:
         with open(file_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-            return data if isinstance(data, list) else []
+            models = data if isinstance(data, list) else []
+            _catalog_cache[file_path] = (key, models)
+            return [dict(m) for m in models]
     except Exception as e:
         logger.error(f"Error reading {file_path.name}: {e}")
         return []
 
 
 def write_json_catalog(file_path: Path, models: List[Dict[str, Any]]) -> bool:
-    """Safely write a catalog list to disk as formatted JSON."""
+    """Safely write a catalog list to disk as formatted JSON and invalidate cache."""
     try:
         file_path.parent.mkdir(parents=True, exist_ok=True)
         with open(file_path, "w", encoding="utf-8") as f:
@@ -88,36 +102,18 @@ def write_json_catalog(file_path: Path, models: List[Dict[str, Any]]) -> bool:
     except Exception as e:
         logger.error(f"Error writing {file_path.name}: {e}")
         return False
-
-
-#: Parsed contents of SYNCED_MODELS_FILE, keyed by (mtime_ns, size)
-_store_cache: Dict[str, Any] = {"key": None, "models": []}
+    finally:
+        _catalog_cache.pop(file_path, None)
 
 
 def load_stored_models() -> List[Dict[str, Any]]:
     """Read the catalog from synced_models.json."""
-    try:
-        stat = SYNCED_MODELS_FILE.stat()
-    except OSError:
-        return []
-
-    key = (stat.st_mtime_ns, stat.st_size)
-    if _store_cache["key"] == key:
-        return _store_cache["models"]
-
-    data = read_json_catalog(SYNCED_MODELS_FILE)
-    _store_cache["key"] = key
-    _store_cache["models"] = data
-    return data
+    return read_json_catalog(SYNCED_MODELS_FILE)
 
 
 def save_stored_models(models: List[Dict[str, Any]]) -> None:
     """Write the catalog to JSON."""
-    try:
-        write_json_catalog(SYNCED_MODELS_FILE, models)
-    finally:
-        _store_cache["key"] = None
-        _store_cache["models"] = []
+    write_json_catalog(SYNCED_MODELS_FILE, models)
 
 
 def is_model_multimodal(model_id: Optional[str]) -> bool:
@@ -175,33 +171,33 @@ async def fetch_gemini_models_from_api(api_key: str) -> List[Dict[str, Any]]:
     headers = {"x-goog-api-key": api_key}
     models = []
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get("https://generativelanguage.googleapis.com/v1beta/models", headers=headers)
-            if resp.status_code == 200:
-                data = resp.json().get("models", [])
-                for m in data:
-                    methods = m.get("supportedGenerationMethods", [])
-                    if "generateContent" in methods:
-                        clean_id = m.get("name", "").replace("models/", "")
-                        display_name = m.get("displayName") or clean_id
-                        desc = m.get("description") or f"Google {display_name}"
-                        desc = desc.split("\n")[0][:120]
-                        models.append({
-                            "id": clean_id,
-                            "name": f"{display_name} (Gemini)",
-                            "provider": "gemini",
-                            "description": desc,
-                            "is_multimodal": True,
-                        })
-                def sort_gemini(item):
-                    mid = item["id"]
-                    if "2.5" in mid: return 0
-                    if "2.0" in mid: return 1
-                    if "1.5" in mid: return 2
-                    return 3
-                models.sort(key=sort_gemini)
-            else:
-                logger.warning(f"Gemini API returned status {resp.status_code}: {resp.text}")
+        client = get_http_client()
+        resp = await client.get("https://generativelanguage.googleapis.com/v1beta/models", headers=headers, timeout=15.0)
+        if resp.status_code == 200:
+            data = resp.json().get("models", [])
+            for m in data:
+                methods = m.get("supportedGenerationMethods", [])
+                if "generateContent" in methods:
+                    clean_id = m.get("name", "").replace("models/", "")
+                    display_name = m.get("displayName") or clean_id
+                    desc = m.get("description") or f"Google {display_name}"
+                    desc = desc.split("\n")[0][:120]
+                    models.append({
+                        "id": clean_id,
+                        "name": f"{display_name} (Gemini)",
+                        "provider": "gemini",
+                        "description": desc,
+                        "is_multimodal": True,
+                    })
+            def sort_gemini(item):
+                mid = item["id"]
+                if "2.5" in mid: return 0
+                if "2.0" in mid: return 1
+                if "1.5" in mid: return 2
+                return 3
+            models.sort(key=sort_gemini)
+        else:
+            logger.warning(f"Gemini API returned status {resp.status_code}: {resp.text}")
     except Exception as e:
         logger.error(f"Failed to fetch Gemini models: {e}")
     return models
@@ -213,23 +209,23 @@ async def fetch_openai_models_from_api(api_key: str, base_url: str = "https://ap
     models = []
     try:
         url = f"{base_url.rstrip('/')}/models"
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(url, headers=headers)
-            if resp.status_code == 200:
-                data = resp.json().get("data", [])
-                for item in data:
-                    mid = item.get("id", "")
-                    if mid.startswith(("gpt-", "o1", "o3", "chatgpt-")):
-                        models.append({
-                            "id": mid,
-                            "name": f"{mid} (OpenAI)",
-                            "provider": "openai",
-                            "description": "OpenAI 官方直连模型",
-                            "is_multimodal": "4o" in mid or "vision" in mid or ("o1" in mid and "mini" not in mid and "preview" not in mid) or ("o3" in mid and "mini" not in mid),
-                        })
-                models.sort(key=lambda x: x["id"], reverse=True)
-            else:
-                logger.warning(f"OpenAI API returned status {resp.status_code}: {resp.text}")
+        client = get_http_client()
+        resp = await client.get(url, headers=headers, timeout=15.0)
+        if resp.status_code == 200:
+            data = resp.json().get("data", [])
+            for item in data:
+                mid = item.get("id", "")
+                if mid.startswith(("gpt-", "o1", "o3", "chatgpt-")):
+                    models.append({
+                        "id": mid,
+                        "name": f"{mid} (OpenAI)",
+                        "provider": "openai",
+                        "description": "OpenAI 官方直连模型",
+                        "is_multimodal": "4o" in mid or "vision" in mid or ("o1" in mid and "mini" not in mid and "preview" not in mid) or ("o3" in mid and "mini" not in mid),
+                    })
+            models.sort(key=lambda x: x["id"], reverse=True)
+        else:
+            logger.warning(f"OpenAI API returned status {resp.status_code}: {resp.text}")
     except Exception as e:
         logger.error(f"Failed to fetch OpenAI models: {e}")
     return models
@@ -242,48 +238,48 @@ async def fetch_openrouter_models_from_api(api_key: Optional[str] = None) -> Lis
         headers["Authorization"] = f"Bearer {api_key}"
     models = []
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.get("https://openrouter.ai/api/v1/models", headers=headers)
-            if resp.status_code == 200:
-                data = resp.json().get("data", [])
-                for item in data:
-                    mid = item.get("id")
-                    if not mid:
-                        continue
-                    is_free = (
-                        ":free" in mid.lower()
-                        or (
-                            isinstance(item.get("pricing"), dict)
-                            and item.get("pricing", {}).get("prompt") in ("0", 0, "0.0")
-                            and item.get("pricing", {}).get("completion") in ("0", 0, "0.0")
-                        )
+        client = get_http_client()
+        resp = await client.get("https://openrouter.ai/api/v1/models", headers=headers, timeout=20.0)
+        if resp.status_code == 200:
+            data = resp.json().get("data", [])
+            for item in data:
+                mid = item.get("id")
+                if not mid:
+                    continue
+                is_free = (
+                    ":free" in mid.lower()
+                    or (
+                        isinstance(item.get("pricing"), dict)
+                        and item.get("pricing", {}).get("prompt") in ("0", 0, "0.0")
+                        and item.get("pricing", {}).get("completion") in ("0", 0, "0.0")
                     )
-                    is_text_only_explicit = any(k in mid.lower() for k in ["o1-mini", "o3-mini", "o1-preview", "deepseek-r1", "deepseek-chat"])
-                    is_multimodal = not is_text_only_explicit and (
-                        "image" in str(item.get("architecture", {}))
-                        or any(k in mid.lower() for k in ["vision", "-vl", "4o", "gemini", "claude-3", "pixtral", "llava", "minicpm-v"])
-                    )
-                    entry: Dict[str, Any] = {
-                        "id": mid,
-                        "name": item.get("name") or mid,
-                        "description": item.get("description", "")[:120],
-                        "provider": "openrouter",
-                        "is_free": is_free,
-                        "is_multimodal": is_multimodal,
+                )
+                is_text_only_explicit = any(k in mid.lower() for k in ["o1-mini", "o3-mini", "o1-preview", "deepseek-r1", "deepseek-chat"])
+                is_multimodal = not is_text_only_explicit and (
+                    "image" in str(item.get("architecture", {}))
+                    or any(k in mid.lower() for k in ["vision", "-vl", "4o", "gemini", "claude-3", "pixtral", "llava", "minicpm-v"])
+                )
+                entry: Dict[str, Any] = {
+                    "id": mid,
+                    "name": item.get("name") or mid,
+                    "description": item.get("description", "")[:120],
+                    "provider": "openrouter",
+                    "is_free": is_free,
+                    "is_multimodal": is_multimodal,
+                }
+                # OpenRouter exposes per-token USD prices. Keep the raw
+                # prompt/completion values (and any extras it sends) so the
+                # frontend can render an exact price next to each model.
+                pricing = item.get("pricing")
+                if isinstance(pricing, dict):
+                    pricing_data = {
+                        key: value
+                        for key, value in pricing.items()
+                        if isinstance(value, (str, int, float))
                     }
-                    # OpenRouter exposes per-token USD prices. Keep the raw
-                    # prompt/completion values (and any extras it sends) so the
-                    # frontend can render an exact price next to each model.
-                    pricing = item.get("pricing")
-                    if isinstance(pricing, dict):
-                        pricing_data = {
-                            key: value
-                            for key, value in pricing.items()
-                            if isinstance(value, (str, int, float))
-                        }
-                        if pricing_data:
-                            entry["pricing"] = pricing_data
-                    models.append(entry)
+                    if pricing_data:
+                        entry["pricing"] = pricing_data
+                models.append(entry)
     except Exception as e:
         logger.error(f"Failed to fetch OpenRouter models: {e}")
     return models
@@ -297,20 +293,20 @@ async def fetch_anthropic_models_from_api(api_key: str, base_url: str = "https:/
     }
     models = []
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(f"{base_url.rstrip('/')}/v1/models", headers=headers)
-            if resp.status_code == 200:
-                data = resp.json().get("data", [])
-                for item in data:
-                    mid = item.get("id", "")
-                    display_name = item.get("display_name") or mid
-                    models.append({
-                        "id": mid,
-                        "name": f"{display_name} (Anthropic)",
-                        "provider": "anthropic",
-                        "description": "Anthropic 官方直连模型",
-                        "is_multimodal": any(k in mid.lower() for k in ["sonnet", "opus"]),
-                    })
+        client = get_http_client()
+        resp = await client.get(f"{base_url.rstrip('/')}/v1/models", headers=headers, timeout=15.0)
+        if resp.status_code == 200:
+            data = resp.json().get("data", [])
+            for item in data:
+                mid = item.get("id", "")
+                display_name = item.get("display_name") or mid
+                models.append({
+                    "id": mid,
+                    "name": f"{display_name} (Anthropic)",
+                    "provider": "anthropic",
+                    "description": "Anthropic 官方直连模型",
+                    "is_multimodal": any(k in mid.lower() for k in ["sonnet", "opus"]),
+                })
     except Exception as e:
         logger.error(f"Failed to fetch Anthropic models: {e}")
     return models
@@ -320,22 +316,22 @@ async def fetch_ollama_models_from_api(base_url: str) -> List[Dict[str, Any]]:
     """Fetch locally installed models from Ollama."""
     models = []
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(f"{base_url.rstrip('/')}/api/tags")
-            if resp.status_code == 200:
-                tags = resp.json().get("models", [])
-                for t in tags:
-                    m_name = t.get("name")
-                    if m_name:
-                        models.append({
-                            "id": m_name,
-                            "name": f"{m_name} (Ollama Local)",
-                            "provider": "ollama",
-                            "description": "本地运行的 Ollama 模型",
-                            "is_free": True,
-                            "is_multimodal": False,
-                            "pricing": {"prompt": "0", "completion": "0"},
-                        })
+        client = get_http_client()
+        resp = await client.get(f"{base_url.rstrip('/')}/api/tags", timeout=5.0)
+        if resp.status_code == 200:
+            tags = resp.json().get("models", [])
+            for t in tags:
+                m_name = t.get("name")
+                if m_name:
+                    models.append({
+                        "id": m_name,
+                        "name": f"{m_name} (Ollama Local)",
+                        "provider": "ollama",
+                        "description": "本地运行的 Ollama 模型",
+                        "is_free": True,
+                        "is_multimodal": False,
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    })
     except Exception as e:
         logger.error(f"Failed to fetch Ollama models: {e}")
     return models

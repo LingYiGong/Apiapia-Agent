@@ -1,5 +1,3 @@
-"""Credential resolution for the long-term memory subsystem."""
-
 import logging
 from typing import Any, Dict, Optional
 
@@ -7,22 +5,16 @@ from app.core.config import settings
 
 logger = logging.getLogger("memory_credentials")
 
-#: Fallback model when the caller supplies none.
 DEFAULT_MEMORY_MODEL = "gpt-4o-mini"
 DEFAULT_MEMORY_EMBEDDER = "text-embedding-3-small"
 
 
 def _openai_first() -> Optional[Dict[str, Any]]:
-    """Return the OpenAI credential if configured, else None.
-
-    Checked first because it is the only provider whose model ids work unchanged
-    on both direct and aggregated endpoints.
-    """
+    """Return OpenAI or OpenRouter credential if configured, else None."""
     if settings.OPENAI_API_KEY and settings.OPENAI_API_KEY.strip():
         return {
             "api_key": settings.OPENAI_API_KEY,
             "base_url": settings.OPENAI_BASE_URL or "https://api.openai.com/v1",
-            # OpenRouter needs the vendor prefix; OpenAI does not.
             "prefix_models": False,
             "default_model": DEFAULT_MEMORY_MODEL,
             "default_embedder": DEFAULT_MEMORY_EMBEDDER,

@@ -4,10 +4,10 @@ Supports OpenRouter, OpenAI (DALL-E 3), and SiliconFlow (FLUX.1).
 """
 import logging
 from pathlib import Path
-import httpx
 from typing import Dict, Any, List, Optional
 from openai import AsyncOpenAI
 from app.core.config import settings
+from app.core.net import get_http_client
 from app.services.catalog import read_json_catalog, write_json_catalog
 
 logger = logging.getLogger("image_gen_service")
@@ -75,33 +75,33 @@ class ImageGenerationService:
             try:
                 url = f"{self.openrouter_base}/images/models"
                 headers = {"Authorization": f"Bearer {self.openrouter_key}"}
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    res = await client.get(url, headers=headers)
-                    if res.status_code == 200:
-                        data = res.json()
-                        raw = data.get("data", []) or data.get("models", [])
-                        for item in raw:
-                            if isinstance(item, dict):
-                                mid = item.get("id")
-                                name = item.get("name") or mid
-                                desc = str(item.get("description") or "")[:120]
-                            else:
-                                mid = str(item)
-                                name = mid
-                                desc = ""
-                            if not mid:
-                                continue
-                            fetched.append({
-                                "id": mid,
-                                "name": name,
-                                "provider": "openrouter",
-                                "description": desc,
-                                "is_free": self.is_free_image_model(mid),
-                            })
-                    else:
-                        logger.warning(
-                            "OpenRouter image catalog returned %s: %s", res.status_code, res.text
-                        )
+                client = get_http_client()
+                res = await client.get(url, headers=headers, timeout=15.0)
+                if res.status_code == 200:
+                    data = res.json()
+                    raw = data.get("data", []) or data.get("models", [])
+                    for item in raw:
+                        if isinstance(item, dict):
+                            mid = item.get("id")
+                            name = item.get("name") or mid
+                            desc = str(item.get("description") or "")[:120]
+                        else:
+                            mid = str(item)
+                            name = mid
+                            desc = ""
+                        if not mid:
+                            continue
+                        fetched.append({
+                            "id": mid,
+                            "name": name,
+                            "provider": "openrouter",
+                            "description": desc,
+                            "is_free": self.is_free_image_model(mid),
+                        })
+                else:
+                    logger.warning(
+                        "OpenRouter image catalog returned %s: %s", res.status_code, res.text
+                    )
             except Exception as e:
                 logger.error(f"Failed to fetch OpenRouter image catalog: {e}")
 
@@ -308,37 +308,37 @@ class ImageGenerationService:
 
         logger.info("Calling OpenRouter Image Gen: model=%s, free_only=%s, prompt='%s'", model_name, free_only, prompt)
 
-        async with httpx.AsyncClient(timeout=90.0) as http_client:
-            resp = await http_client.post(url, headers=headers, json=payload)
-            if resp.status_code != 200 and not free_only:
-                # If dynamic model or default model failed, try known fallback candidates
-                fallback_candidates = [
-                    "black-forest-labs/flux.2-pro",
-                    "black-forest-labs/flux.2-flex",
-                    "black-forest-labs/flux-1-dev",
-                    "stabilityai/stable-diffusion-3.5-large",
-                    "google/imagen-3"
-                ]
+        http_client = get_http_client()
+        resp = await http_client.post(url, headers=headers, json=payload, timeout=90.0)
+        if resp.status_code != 200 and not free_only:
+            # If dynamic model or default model failed, try known fallback candidates
+            fallback_candidates = [
+                "black-forest-labs/flux.2-pro",
+                "black-forest-labs/flux.2-flex",
+                "black-forest-labs/flux-1-dev",
+                "stabilityai/stable-diffusion-3.5-large",
+                "google/imagen-3"
+            ]
+            last_err = resp.text
+            for fb_model in fallback_candidates:
+                if fb_model == model_name:
+                    continue
+                payload["model"] = fb_model
+                logger.info("Retrying OpenRouter Image Gen with fallback model: %s", fb_model)
+                resp = await http_client.post(url, headers=headers, json=payload, timeout=90.0)
+                if resp.status_code == 200:
+                    model_name = fb_model
+                    break
                 last_err = resp.text
-                for fb_model in fallback_candidates:
-                    if fb_model == model_name:
-                        continue
-                    payload["model"] = fb_model
-                    logger.info("Retrying OpenRouter Image Gen with fallback model: %s", fb_model)
-                    resp = await http_client.post(url, headers=headers, json=payload)
-                    if resp.status_code == 200:
-                        model_name = fb_model
-                        break
-                    last_err = resp.text
 
-            if resp.status_code != 200:
-                if free_only:
-                    raise RuntimeError(
-                        f"免费生图模型不可用 [{resp.status_code}]: {resp.text}"
-                    )
-                raise RuntimeError(f"OpenRouter 生图接口调用失败 [{resp.status_code}]: {last_err}")
+        if resp.status_code != 200:
+            if free_only:
+                raise RuntimeError(
+                    f"免费生图模型不可用 [{resp.status_code}]: {resp.text}"
+                )
+            raise RuntimeError(f"OpenRouter 生图接口调用失败 [{resp.status_code}]: {last_err}")
 
-            data = resp.json()
+        data = resp.json()
 
         items = data.get("data", []) or data.get("images", [])
         if not items:
@@ -420,11 +420,11 @@ class ImageGenerationService:
 
         logger.info("Calling SiliconFlow Flux: model=%s, size=%s, prompt='%s'", model_name, flux_size, prompt)
 
-        async with httpx.AsyncClient(timeout=90.0) as http_client:
-            resp = await http_client.post(url, headers=headers, json=payload)
-            if resp.status_code != 200:
-                raise RuntimeError(f"SiliconFlow 生图接口调用失败 [{resp.status_code}]: {resp.text}")
-            data = resp.json()
+        http_client = get_http_client()
+        resp = await http_client.post(url, headers=headers, json=payload, timeout=90.0)
+        if resp.status_code != 200:
+            raise RuntimeError(f"SiliconFlow 生图接口调用失败 [{resp.status_code}]: {resp.text}")
+        data = resp.json()
 
         images = data.get("images", [])
         if not images:

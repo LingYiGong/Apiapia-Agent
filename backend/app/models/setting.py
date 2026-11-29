@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import Column, String, Text, Boolean, Float, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
+from app.core.config import settings
 from app.core.database import Base
 
 
@@ -12,7 +13,7 @@ class UserSetting(Base):
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
     default_model = Column(String(100), default=None, nullable=True)
     memory_model = Column(String(100), default="openai/gpt-4o-mini", nullable=True)
-    consolidation_model = Column(String(120), default="nvidia/nemotron-3-ultra-550b-a55b:free", nullable=True)
+    consolidation_model = Column(String(120), default=lambda: settings.DEFAULT_MODEL, nullable=True)
     image_model = Column(String(120), default=None, nullable=True)
     video_model = Column(String(120), default=None, nullable=True)
     stt_model = Column(String(120), default=None, nullable=True)

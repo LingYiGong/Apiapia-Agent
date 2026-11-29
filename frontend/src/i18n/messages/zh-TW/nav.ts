@@ -1,4 +1,3 @@
-/** 導覽文案。與 config/navigation.ts 的 NAV_ITEMS 一一對應。 */
 export default {
   newChat: "新增對話",
   chat: {

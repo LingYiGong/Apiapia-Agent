@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 import httpx
 from app.core.config import settings
+from app.core.net import get_http_client
 from app.services.catalog import read_json_catalog, write_json_catalog
 
 logger = logging.getLogger("video_gen_service")
@@ -75,50 +76,50 @@ class VideoGenerationService:
             try:
                 url = f"{self.openrouter_base}/videos/models"
                 headers = {"Authorization": f"Bearer {self.openrouter_key}"}
-                async with httpx.AsyncClient(timeout=20.0) as client:
-                    res = await client.get(url, headers=headers)
-                    if res.status_code == 200:
-                        data = res.json()
-                        raw = data.get("data", []) or data.get("models", [])
-                        for item in raw:
-                            if isinstance(item, dict):
-                                mid = item.get("id")
-                                name = item.get("name") or mid
-                                desc = str(item.get("description") or "")[:120]
-                                is_free = self.is_free_video_model(mid)
-                                pricing = item.get("pricing")
-                                if isinstance(pricing, dict):
-                                    if pricing.get("prompt") in (0, "0", 0.0) and pricing.get("completion") in (0, "0", 0.0):
-                                        is_free = True
-                                supported_durations = item.get("supported_durations")
-                                supported_aspect_ratios = item.get("supported_aspect_ratios")
-                                supported_resolutions = item.get("supported_resolutions")
-                            else:
-                                mid = str(item)
-                                name = mid
-                                desc = ""
-                                is_free = self.is_free_video_model(mid)
-                                supported_durations = None
-                                supported_aspect_ratios = None
-                                supported_resolutions = None
+                client = get_http_client()
+                res = await client.get(url, headers=headers, timeout=20.0)
+                if res.status_code == 200:
+                    data = res.json()
+                    raw = data.get("data", []) or data.get("models", [])
+                    for item in raw:
+                        if isinstance(item, dict):
+                            mid = item.get("id")
+                            name = item.get("name") or mid
+                            desc = str(item.get("description") or "")[:120]
+                            is_free = self.is_free_video_model(mid)
+                            pricing = item.get("pricing")
+                            if isinstance(pricing, dict):
+                                if pricing.get("prompt") in (0, "0", 0.0) and pricing.get("completion") in (0, "0", 0.0):
+                                    is_free = True
+                            supported_durations = item.get("supported_durations")
+                            supported_aspect_ratios = item.get("supported_aspect_ratios")
+                            supported_resolutions = item.get("supported_resolutions")
+                        else:
+                            mid = str(item)
+                            name = mid
+                            desc = ""
+                            is_free = self.is_free_video_model(mid)
+                            supported_durations = None
+                            supported_aspect_ratios = None
+                            supported_resolutions = None
 
-                            if not mid:
-                                continue
+                        if not mid:
+                            continue
 
-                            fetched.append({
-                                "id": mid,
-                                "name": name,
-                                "provider": "openrouter",
-                                "description": desc,
-                                "is_free": is_free,
-                                "supported_durations": supported_durations,
-                                "supported_aspect_ratios": supported_aspect_ratios,
-                                "supported_resolutions": supported_resolutions,
-                            })
-                    else:
-                        logger.warning(
-                            "OpenRouter video catalog returned %s: %s", res.status_code, res.text
-                        )
+                        fetched.append({
+                            "id": mid,
+                            "name": name,
+                            "provider": "openrouter",
+                            "description": desc,
+                            "is_free": is_free,
+                            "supported_durations": supported_durations,
+                            "supported_aspect_ratios": supported_aspect_ratios,
+                            "supported_resolutions": supported_resolutions,
+                        })
+                else:
+                    logger.warning(
+                        "OpenRouter video catalog returned %s: %s", res.status_code, res.text
+                    )
             except Exception as e:
                 logger.error(f"Failed to fetch OpenRouter video catalog: {e}")
 
@@ -242,20 +243,20 @@ class VideoGenerationService:
             "Submitting video generation to OpenRouter: model=%s, prompt='%s', aspect_ratio=%s, duration=%s, has_image=%s",
             target_model, prompt, final_aspect_ratio, final_duration, bool(image_url)
         )
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            res = await client.post(submit_url, headers=headers, json=payload)
-            if res.status_code not in (200, 201, 202) and "frame_images" in payload:
-                # If model or endpoint does not support frame_images / image input, retry text-only
-                logger.warning(
-                    "Video task with frame_images returned status %s (%s). Retrying text-only...",
-                    res.status_code, res.text
-                )
-                payload.pop("frame_images", None)
-                res = await client.post(submit_url, headers=headers, json=payload)
+        client = get_http_client()
+        res = await client.post(submit_url, headers=headers, json=payload, timeout=30.0)
+        if res.status_code not in (200, 201, 202) and "frame_images" in payload:
+            # If model or endpoint does not support frame_images / image input, retry text-only
+            logger.warning(
+                "Video task with frame_images returned status %s (%s). Retrying text-only...",
+                res.status_code, res.text
+            )
+            payload.pop("frame_images", None)
+            res = await client.post(submit_url, headers=headers, json=payload, timeout=30.0)
 
-            if res.status_code not in (200, 201, 202):
-                raise RuntimeError(f"OpenRouter 视频任务提交失败 ({res.status_code}): {res.text}")
-            res_data = res.json()
+        if res.status_code not in (200, 201, 202):
+            raise RuntimeError(f"OpenRouter 视频任务提交失败 ({res.status_code}): {res.text}")
+        res_data = res.json()
 
         job_id = res_data.get("id") or res_data.get("job_id")
         if not job_id:
@@ -271,26 +272,25 @@ class VideoGenerationService:
 
         while time.time() - start_time < max_wait_seconds:
             await asyncio.sleep(poll_interval)
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                try:
-                    poll_res = await client.get(poll_url, headers=headers)
-                    if poll_res.status_code == 200:
-                        job_info = poll_res.json()
-                        final_status = job_info.get("status", "").lower()
-                        if final_status == "completed":
-                            break
-                        elif final_status in ("failed", "cancelled", "expired"):
-                            logger.warning("Video job %s failed with payload: %s", job_id, job_info)
-                            raw_err = job_info.get("error") or job_info.get("message")
-                            if isinstance(raw_err, dict):
-                                err_msg = raw_err.get("message") or raw_err.get("detail") or str(raw_err)
-                            else:
-                                err_msg = raw_err or f"任务状态为 {final_status}"
-                            raise RuntimeError(f"视频生成失败: {err_msg}")
-                    else:
-                        logger.warning("Polling video job %s returned %s: %s", job_id, poll_res.status_code, poll_res.text)
-                except httpx.RequestError as net_err:
-                    logger.warning("Network issue while polling video job %s: %s", job_id, net_err)
+            try:
+                poll_res = await client.get(poll_url, headers=headers, timeout=15.0)
+                if poll_res.status_code == 200:
+                    job_info = poll_res.json()
+                    final_status = job_info.get("status", "").lower()
+                    if final_status == "completed":
+                        break
+                    elif final_status in ("failed", "cancelled", "expired"):
+                        logger.warning("Video job %s failed with payload: %s", job_id, job_info)
+                        raw_err = job_info.get("error") or job_info.get("message")
+                        if isinstance(raw_err, dict):
+                            err_msg = raw_err.get("message") or raw_err.get("detail") or str(raw_err)
+                        else:
+                            err_msg = raw_err or f"任务状态为 {final_status}"
+                        raise RuntimeError(f"视频生成失败: {err_msg}")
+                else:
+                    logger.warning("Polling video job %s returned %s: %s", job_id, poll_res.status_code, poll_res.text)
+            except httpx.RequestError as net_err:
+                logger.warning("Network issue while polling video job %s: %s", job_id, net_err)
 
         if final_status != "completed":
             raise RuntimeError(f"视频生成超时（已等待 {int(max_wait_seconds)} 秒）")
@@ -298,11 +298,10 @@ class VideoGenerationService:
         # 3. Download generated content
         content_url = f"{self.openrouter_base}/videos/{job_id}/content"
         logger.info("Downloading completed video content for job %s...", job_id)
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            content_res = await client.get(content_url, headers=headers)
-            if content_res.status_code != 200:
-                raise RuntimeError(f"下载视频文件失败 ({content_res.status_code}): {content_res.text}")
-            video_bytes = content_res.content
+        content_res = await client.get(content_url, headers=headers, timeout=120.0)
+        if content_res.status_code != 200:
+            raise RuntimeError(f"下载视频文件失败 ({content_res.status_code}): {content_res.text}")
+        video_bytes = content_res.content
 
         return {
             "job_id": job_id,

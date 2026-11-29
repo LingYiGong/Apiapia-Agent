@@ -9,10 +9,7 @@ function tr(key: MessageKey, values?: TranslateValues): string {
   return getTranslator(resolveStoredLocale())(key, values);
 }
 
-/** Hard cap on one recording (seconds) to stay well within the ~60s STT gateway timeout. */
 export const MAX_RECORDING_SECONDS = 60;
-
-/** How often the level meter samples the analyser. ~20fps is smooth enough. */
 const METER_INTERVAL_MS = 50;
 
 export interface RecordedAudio {
@@ -21,27 +18,18 @@ export interface RecordedAudio {
 }
 
 export interface UseAudioRecorderOptions {
-  /** Called when recording auto-stops at MAX_RECORDING_SECONDS so the clip is not discarded. */
   onAutoStop?: (audio: RecordedAudio) => void;
 }
 
-/** Mic recording via MediaRecorder; stops all tracks on stop and unmount to avoid leaking the mic. */
 export interface AudioRecorder {
   isRecording: boolean;
-  /** Seconds elapsed in the current recording. */
   elapsed: number;
-  /** Current input amplitude, 0..1. Drives the meter; 0 while idle. */
   level: number;
-  /** A user-facing message, or null. Cleared by the next start(). */
   error: string | null;
-  /** True when this browser cannot record at all. Disables the mic button. */
   unsupported: boolean;
   start: () => Promise<void>;
-  /** Stop and return the audio, or null if nothing usable was captured. */
   stop: () => Promise<RecordedAudio | null>;
-  /** Stop and discard. */
   cancel: () => void;
-  /** Dismiss the current error. */
   clearError: () => void;
 }
 

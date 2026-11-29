@@ -12,14 +12,9 @@ export interface TreeThreadResult {
   siblingInfoMap: Record<string, SiblingInfo>;
 }
 
-/**
- * 规范化消息列表：对于历史中缺少 parent_id 的旧数据，自动按时间线性链式推导补全 parent_id，
- * 确保历史会话与多分支机制 100% 向后兼容。
- */
 export function normalizeMessageParents(rawMessages: Message[]): Message[] {
   if (!rawMessages || rawMessages.length === 0) return [];
 
-  // 1. 确保所有消息都有唯一 ID（避免刚创建的乐观消息缺少 ID 导致图节点丢失）
   const withIds = rawMessages.map((msg, idx) => {
     if (!msg.id) {
       return { ...msg, id: `client_optimistic_${idx}_${msg.created_at || Date.now()}` };
@@ -27,7 +22,6 @@ export function normalizeMessageParents(rawMessages: Message[]): Message[] {
     return msg;
   });
 
-  // 2. 补全缺失 parent_id 的历史遗留消息（确保旧会话和新消息混排时链条不断裂）
   return withIds.map((msg, idx) => {
     if (idx === 0) return msg;
     if (!msg.parent_id) {
@@ -37,10 +31,6 @@ export function normalizeMessageParents(rawMessages: Message[]): Message[] {
   });
 }
 
-/**
- * 从完整的会话消息集合中，根据当前选中的叶子节点或分支选择，提取当前活跃路径（主线对话），
- * 并为每个节点计算其版本分支信息（如第 1/2 个版本）。
- */
 export function getActiveThread(
   rawMessages: Message[],
   targetLeafId?: string | null,

@@ -1,7 +1,7 @@
 import json
 import logging
 import re
-from typing import Tuple, Optional, List, Dict, Any
+from typing import Tuple, Optional, List, Any
 
 from app.core.i18n import get_locale, language_name
 from app.services.llm.factory import get_llm_provider, detect_provider

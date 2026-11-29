@@ -1,9 +1,3 @@
-/**
- * 应用外壳文案：文档标题、404 / 错误边界。
- *
- * metadata.title 本身仍由 app/layout.tsx 的静态 export 决定（Next 的 metadata
- * 只能在服务端构建期产出），所以那一条保留中文原文；其余动态文案都走词典。
- */
 export default {
   appName: "Apiapia 助理",
   entering: "正在进入 {app}…",

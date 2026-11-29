@@ -1,4 +1,3 @@
-/** 用量与账单页文案（普通用户视图 + 管理员控制台 + 审计）。 */
 export default {
   title: "用量与账单",
 
@@ -53,7 +52,6 @@ export default {
     loadingAudit: "正在载入对话消息…",
   },
 
-  /** 顶部统计卡 */
   cards: {
     totalUsers: "注册总用户",
     usersUnit: "位",
@@ -116,7 +114,6 @@ export default {
     statusInactive: "已停用",
   },
 
-  /** 卡片式（移动端）用户条目 */
   userCard: {
     messages: "对话轮次",
     conversations: "会话数",
@@ -127,7 +124,6 @@ export default {
     audit: "查阅",
   },
 
-  /** 管理员操作 */
   admin: {
     actionMenu: "操作菜单",
     currentAccount: "当前账号",

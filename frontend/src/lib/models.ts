@@ -105,9 +105,6 @@ const FEATURED_PIN_SCORES: ReadonlyMap<string, number> = new Map(
 export function getModelPriorityScore(m: UnrankedModelOption, isVocabMode = false): number {
   const id = m.id.toLowerCase();
 
-  // 词汇/翻译模式优先排序：
-  // 1. 第一个精准置顶：google/gemini-2.5-flash-lite
-  // 2. 第二个精准紧随：openai/gpt-4o-mini
   if (isVocabMode) {
     if (id === "google/gemini-2.5-flash-lite" || id.includes("gemini-2.5-flash-lite")) return -30;
     if (id === "openai/gpt-4o-mini" || id.includes("gpt-4o-mini")) return -20;
@@ -116,19 +113,15 @@ export function getModelPriorityScore(m: UnrankedModelOption, isVocabMode = fals
     if (id.includes("gpt-4o") || id.startsWith("openai/")) return -5;
   }
 
-  // 1. 免费等级置顶的模型（见 FEATURED_PIN_ORDER）。词汇模式不干预。
   if (!isVocabMode) {
     const pinnedScore = FEATURED_PIN_SCORES.get(id);
     if (pinnedScore !== undefined) return pinnedScore;
   }
 
-  // 2. 系统默认模型置顶（由后端 is_default 标记动态驱动，全项目单一配置源）
   if (m.isDefault) return -1;
 
-  // 3. openrouter/free 聚合路由
   if (id === "openrouter/free" || id.includes("openrouter/free")) return 0;
 
-  // 4. 有画像的模型按价格档排序：旗舰(1) → 标准(2) → 免费(3) → 低价(4)
   if (m.guide) {
     switch (m.guide.priceTier) {
       case "premium":
@@ -142,22 +135,16 @@ export function getModelPriorityScore(m: UnrankedModelOption, isVocabMode = fals
     }
   }
 
-  // 5. 其他免费模型
   if (m.isFree) return 20;
 
-  // 6. 其他模型
   return 30;
 }
 
-
-/** 语言模型目录适配：启发式判定免费 / 多模态，画像查表，优先级 + 名称排序。 */
 export function toChatModelOptions(models: ModelCatalogItem[], isVocabMode = false): ModelOption[] {
   const decorated = models.map((m) => {
     const isFree = isFreeModel(m);
     const base = getModelGuide(m.id);
-    // 画像表里的 priceTier 写的是「这条线路付费时的档位」。同一个模型在目录里
-    // 往往同时有付费 id 和 `:free` id（nemotron-3 / inkling 都是），
-    // 不按实际条目覆盖的话，付费条目会被标成「免费」。
+    // Override priceTier for `:free` variants of paid models.
     const guide = base && isFree ? { ...base, priceTier: "free" as const } : base;
     return {
       id: m.id,
@@ -181,7 +168,6 @@ export function toChatModelOptions(models: ModelCatalogItem[], isVocabMode = fal
     .map((entry, rank) => ({ ...entry.o, rank }));
 }
 
-/** 泛型多模态（绘图 / 视频 / 语音）目录项共同形态 */
 export interface MediaCatalogItem {
   id: string;
   name: string;
@@ -190,12 +176,6 @@ export interface MediaCatalogItem {
   is_free: boolean;
 }
 
-/**
- * 多模态（绘图 / 视频 / 语音）模型目录通用适配。
- *
- * 与语言模型的启发式不同，多媒体模型一律采信后端权威下发的 is_free 必填布尔值，
- * 排序规则统一为：免费模型优先，同组按 id 字母序升序排序。
- */
 export function toMediaModelOptions<T extends MediaCatalogItem>(models: readonly T[]): ModelOption[] {
   return models
     .map((m) => ({
@@ -205,7 +185,6 @@ export function toMediaModelOptions<T extends MediaCatalogItem>(models: readonly
       description: m.description,
       isFree: m.is_free,
       isMultimodal: false,
-      // 多媒体目录（绘图 / 视频 / 语音）不参与语言模型的选型画像
       guide: undefined,
     }))
     .sort((a, b) => {
@@ -215,12 +194,7 @@ export function toMediaModelOptions<T extends MediaCatalogItem>(models: readonly
     .map((o, rank) => ({ ...o, rank }));
 }
 
-/** 绘图模型目录适配 */
 export const toImageModelOptions = (models: ImageModelItem[]) => toMediaModelOptions(models);
-
-/** 视频模型目录适配 */
 export const toVideoModelOptions = (models: VideoModelItem[]) => toMediaModelOptions(models);
-
-/** 语音模型目录适配 */
 export const toAudioModelOptions = (models: AudioModelItem[]) => toMediaModelOptions(models);
 

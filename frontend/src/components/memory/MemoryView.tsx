@@ -59,7 +59,6 @@ import { ConsolidateDialog } from "@/components/memory/ConsolidateDialog";
 export interface MemoryViewProps {
   isMobileSpa?: boolean;
   onSelectMobileTab?: (tab: MobileTab) => void;
-  /** 移动端 SPA 里该页签当前是否可见；用于切回时补一次刷新 */
   active?: boolean;
 }
 
@@ -72,19 +71,12 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
   const router = useRouter();
   const { t, fmt } = useI18n();
 
-  /** 每页条数。同时用于浏览态与检索态。后端上限 100，50 在其内。 */
   const PAGE_SIZE = 50;
 
-  /**
-   * ⌘ 只在 Apple 键盘上存在。弹窗是交互后才打开的（不会触发 hydration 不一致），
-   * 因此这里直接读平台，不进 state。
-   */
   const isApple =
     typeof navigator !== "undefined" && /mac|iphone|ipad|ipod/i.test(navigator.platform);
 
-  /** 已加载的记忆（分页累加）。分组只基于这部分，所以下滑会看到更多分组条目。 */
   const [memories, setMemories] = useState<NormalizedMemory[]>([]);
-  /** 服务端报告的**总条数**（非已加载数），用于「共 N 条」。 */
   const [totalCount, setTotalCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);

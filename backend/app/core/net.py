@@ -52,6 +52,28 @@ class ContentTooLargeError(RuntimeError):
     """The response exceeded the caller's byte budget. Carries the actual size."""
 
 
+_http_client: Optional[httpx.AsyncClient] = None
+
+
+def get_http_client() -> httpx.AsyncClient:
+    """Return a shared, lazy-initialized httpx.AsyncClient with connection pooling."""
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+            timeout=30.0,
+        )
+    return _http_client
+
+
+async def close_http_client() -> None:
+    """Close the shared httpx.AsyncClient on application shutdown."""
+    global _http_client
+    if _http_client is not None and not _http_client.is_closed:
+        await _http_client.aclose()
+    _http_client = None
+
+
 def _normalize_ip(raw: str) -> Union[ipaddress.IPv4Address, ipaddress.IPv6Address]:
     """Parse an address, folding IPv4-mapped IPv6 back down to plain IPv4.
 
@@ -78,7 +100,7 @@ async def ensure_public_url(url: str, *, allow_http: bool) -> str:
     parsed = httpx.URL(candidate)
     if parsed.scheme not in ("http", "https"):
         raise UnsafeURLError(
-            tr("URL_SCHEME_UNSUPPORTED", scheme=parsed.scheme or "(空)")
+            tr("URL_SCHEME_UNSUPPORTED", scheme=parsed.scheme or tr("URL_SCHEME_EMPTY"))
         )
     if parsed.username or parsed.password:
         raise UnsafeURLError(tr("URL_HAS_CREDENTIALS"))
@@ -158,7 +180,7 @@ async def fetch_public_bytes(
                     location = resp.headers.get("location")
                     if not location:
                         raise UnsafeURLError(
-                            f"重定向响应缺少 Location 头：{current}"
+                            tr("URL_REDIRECT_NO_LOCATION", url=current)
                         )
                     current = str(httpx.URL(current).join(location))
                     continue
@@ -170,7 +192,11 @@ async def fetch_public_bytes(
                     chunks.extend(chunk)
                     if len(chunks) > max_bytes:
                         raise ContentTooLargeError(
-                            f"响应体超过 {max_bytes} 字节上限（已读取 {len(chunks)} 字节）"
+                            tr(
+                                "URL_CONTENT_TOO_LARGE",
+                                max_bytes=max_bytes,
+                                actual_bytes=len(chunks),
+                            )
                         )
 
                 return FetchedContent(
@@ -179,4 +205,4 @@ async def fetch_public_bytes(
                     final_url=current,
                 )
 
-    raise UnsafeURLError(f"重定向次数超过 {max_redirects} 次：{url}")
+    raise UnsafeURLError(tr("URL_TOO_MANY_REDIRECTS", max_redirects=max_redirects, url=url))

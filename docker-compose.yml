@@ -1,9 +1,3 @@
-# ==============================================================================
-# Apiapia — deployment orchestration.
-# ==============================================================================
-
-# Shared by all three services. Anchored so the rotation policy is stated once
-# instead of three times drifting apart.
 x-logging: &default-logging
   driver: "json-file"
   options:
@@ -15,15 +9,12 @@ services:
     image: pgvector/pgvector:pg17
     container_name: apiapia_postgres
     restart: unless-stopped
-    # The postgres image reads exactly these three variables, so they must be
-    # passed explicitly. The backend learns the same credentials from `.env`
-    # (via env_file below), which is why they are not repeated here.
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       POSTGRES_DB: ${POSTGRES_DB:-apiapia}
     ports:
-      # Bind to 127.0.0.1 by default so the database is never exposed to the public internet
+      # Bind to localhost only so PostgreSQL is never exposed publicly
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - ../data/postgres:/var/lib/postgresql/data
@@ -32,8 +23,6 @@ services:
       interval: 2s
       timeout: 2s
       retries: 10
-      # initdb on an empty volume is not instant; without this the probe counts
-      # those seconds as failures and marks a healthy database unhealthy.
       start_period: 10s
     logging: *default-logging
 

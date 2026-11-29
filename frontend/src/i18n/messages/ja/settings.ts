@@ -1,4 +1,3 @@
-/** 環境設定画面、モデルセレクター、外観、保存バー。 */
 export default {
   title: "環境設定",
   adminBadge: "管理者",
@@ -98,7 +97,6 @@ export default {
     },
   },
 
-  /** カスタム指示 (Custom Instructions) */
   customInstructions: {
     groupLabel: "カスタム指示 (Custom Instructions)",
     aboutUserLabel: "アシスタントに知っておいてほしい背景情報は？（あなたについて）",
@@ -146,14 +144,12 @@ export default {
     selectAria: "{kind}を選択{current}",
     selectAriaCurrent: "、現在 {name}",
     title: "{kind}を選択",
-    /** モバイル下部のシート用のアクセシビリティ説明（視覚的には非表示） */
     sheetDesc: "等級で{kind}を選ぶか、名前やメーカーで検索できます。",
     current: "現在: {name}",
     searchAria: "{kind}を検索",
     searchPh: "{kind}を検索",
     clearSearch: "検索条件を消去",
     listAria: "{kind}の一覧",
-    /** 等級カードのグリッド（role="group"）のアクセシブルな名前 */
     tierGroupAria: "{kind}のティア絞り込み",
     noMatch: "一致する{kind}がありません",
     searchAll: "「カスタム」ですべてのモデルを検索",
@@ -171,21 +167,15 @@ export default {
     syncedButEmpty: "バックエンドは同期済みですがモデルが見つかりませんでした。.env の資格情報が有効か確認してください。",
   },
 
-  /** モデル選定ガイド：価格帯と推薦理由 */
   modelGuide: {
-    /** 「無料」ティア：ピン留めされた 3 つの無料モデル */
     groupFree: "無料",
 
-    /** 「標準」ティア：日常向けの厳選コストパフォーマンスモデル */
     groupNormal: "標準",
 
-    /** 「高性能」ティア：厳選されたフラッグシップモデル */
     groupSmart: "高性能",
 
-    /** 「カスタム」ティア：ティア絞り込みなしで全モデルを閲覧 */
     groupCustom: "カスタム",
 
-    /** 4 枚のティアカードに表示する一行説明 */
     tierDesc: {
       free: "無料の3モデル。コストゼロで試せる",
       normal: "日常向けの厳選モデル。能力と価格のバランス重視",
@@ -193,17 +183,14 @@ export default {
       custom: "すべてのモデルを検索・絞り込み",
     },
 
-    /** 価格帯：公開されているリスト価格で大まかに分類 */
     price: {
       free: "無料",
       budget: "低価格",
       standard: "標準",
       premium: "最上位",
-      /** 正確な価格バッジの説明：USD / 100万トークン */
       perMillion: "入力 / 出力、100万トークンあたり（USD）",
     },
 
-    /** 推薦候補。キーは lib/modelGuide.ts の定数に対応。 */
     reason: {
       nemotronUltra: "【フラッグシップ推論】総パラメータ550B／アクティブ55BのMoE。長期的なエージェント作業と複雑な論理推論に強く、超長コンテキストに対応します（テキスト専用）。",
       nemotron35Vl: "【無料マルチモーダル・フラッグシップ】NVIDIA 3.5 Super VL。12B アクティブの MoE でネイティブにマルチモーダル対応。無料枠の視覚・長文タスクの第一候補です。",

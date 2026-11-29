@@ -1,4 +1,3 @@
-/** Navigation labels, one entry per `NAV_ITEMS` in config/navigation.ts. */
 export default {
   newChat: "New chat",
   chat: {

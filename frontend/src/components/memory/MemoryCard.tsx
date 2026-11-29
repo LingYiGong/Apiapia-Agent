@@ -5,29 +5,17 @@ import { Clock } from "lucide-react";
 import { Panel } from "@/components/common/Panel";
 import { cn } from "@/lib/utils";
 
-/** 长期记忆卡片（记忆库与对话侧栏共用，元信息统一置于底部）。 */
-
 export interface MemoryCardProps {
   text: string;
-  /**
-   * 正文尺寸。侧栏 / 移动抽屉只有 256–288px 宽，用 sm；
-   * 记忆库有 max-w-3xl，用 md。
-   */
   size?: "sm" | "md";
-  /** 左侧图标方块 */
   icon?: React.ReactNode;
-  /** 顶部右侧操作区（记忆库的编辑 / 删除） */
   actions?: React.ReactNode;
-  /** 时间。传了才渲染底部元信息行 */
   time?: string;
-  /** 时间右侧的状态徽章，如「已编辑」「已向量化」 */
   badge?: string;
-  /** hover 时给一个边框反馈 */
   interactive?: boolean;
   className?: string;
 }
 
-/** 长期记忆卡片组件 */
 export function MemoryCard({
   text,
   size = "sm",
@@ -53,14 +41,9 @@ export function MemoryCard({
       <div className="flex items-start gap-3">
         {icon}
 
-        {/* 正文：flex-1 让它吃掉剩余宽度，操作按钮才能稳定贴在右侧。
-            min-w-0 是必要的 —— 没有它，长英文单词/URL 会把 flex 容器撑宽，
-            顶掉右侧按钮。 */}
         <p
           className={cn(
             "min-w-0 flex-1 whitespace-pre-wrap break-words font-normal leading-relaxed text-foreground/90 select-text",
-            // 正文在窄栏与宽列表之间差 2px，这个差异是有意的；
-            // 但行高、字重、颜色、换行策略必须一致，否则两边观感会分叉。
             isWide ? "py-0.5 text-subhead sm:text-base" : "text-footnote"
           )}
         >
@@ -75,10 +58,6 @@ export function MemoryCard({
       </div>
 
       {(time || badge) && (
-        /*
-         * 有图标时给 pl-11，让时间戳与上方的正文左边缘对齐（图标 32px + gap 12px）；
-         * 侧栏不传图标，此时不加缩进，否则时间戳会比正文凭空右移一截。
-         */
         <div
           className={cn(
             "flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2 text-xs text-muted-foreground/75",

@@ -2,7 +2,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 import asyncio
 import json
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func

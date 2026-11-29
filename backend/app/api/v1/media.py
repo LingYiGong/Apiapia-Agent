@@ -1,7 +1,7 @@
 from typing import Optional, List, Dict, Any
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -88,8 +88,8 @@ async def _stream_media_file(
 
     try:
         absolute = media_storage.resolve(rel_path)
-    except MediaStorageError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except MediaStorageError:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "MEDIA_INVALID_PATH")
 
     if not absolute.is_file():
         raise ApiError(status.HTTP_404_NOT_FOUND, file_missing_code)

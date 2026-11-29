@@ -1,12 +1,9 @@
 import { DEFAULT_LOCALE } from "@/i18n";
 import type { Locale, MessageKey, Translator } from "@/i18n";
 
-/** 互译目标语种（界面显示用 nameKey，promptName 须保持中文常量以稳定匹配 system_prompt）。 */
 export interface VocabTargetLanguage {
   id: string;
-  /** chat.translate.langs.<code>，值必须是该语言自己的自称 */
   nameKey: MessageKey;
-  /** 仅供拼提示词使用的中文语种名 */
   promptName: string;
   code: string;
 }
@@ -25,13 +22,10 @@ export const VOCAB_TARGET_LANGUAGES: VocabTargetLanguage[] = [
   { id: "it", nameKey: "chat.translate.langs.it", promptName: "意大利语", code: "it" },
 ];
 
-/** 本端语言：翻译功能的另一端，由界面语言决定。 */
 export interface AnchorLanguage {
-  /** 母语自称，进提示词用 */
   name: string;
-  /** ISO 639-1，发给模型 */
   code: string;
-  /** 简繁共用 zh，靠 isoCode 分不出来，简繁要靠这个区分 */
+  /** Distinguishes Simplified vs Traditional Chinese (both share isoCode "zh"). */
   isTraditional: boolean;
 }
 
@@ -42,17 +36,14 @@ const ANCHORS: Record<Locale, AnchorLanguage> = {
   ja: { name: "日本語", code: "ja", isTraditional: false },
 };
 
-/** 取当前界面语言作为翻译的「本端」语言。 */
 export function anchorLanguage(locale: Locale): AnchorLanguage {
   return ANCHORS[locale] ?? ANCHORS[DEFAULT_LOCALE];
 }
 
-/** 界面上的语种名。调用方不必知道 nameKey 这一层。 */
 export function vocabLanguageName(l: VocabTargetLanguage, t: Translator): string {
   return t(l.nameKey);
 }
 
-/** 语种芯片按钮上的文案，例：「英语 (EN)」。 */
 export function vocabLanguageChipLabel(l: VocabTargetLanguage, t: Translator): string {
   return t("chat.translate.langChipLabel", {
     name: vocabLanguageName(l, t),

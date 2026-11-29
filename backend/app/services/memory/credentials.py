@@ -96,19 +96,7 @@ def _apply_prefix(model: str, credential: Dict[str, Any]) -> str:
 def resolve_memory_credential(
     memory_model: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Resolve the credential the memory subsystem should use.
-
-    Returns a dict with:
-      ``available``    — False when no usable key is configured at all
-      ``api_key``      — the key (empty string when unavailable)
-      ``base_url``     — endpoint, or None to let the library decide
-      ``llm_model``    — ``memory_model`` resolved for this endpoint, with default
-      ``embed_model``  — embedding model id for this endpoint, with default
-
-    ``available`` exists because both callers treat "no key" as a normal state,
-    not an error: memory extraction and dreaming are skipped, and the app keeps
-    working without long-term memory.
-    """
+    """Resolve memory subsystem LLM/embedding credentials; ``available=False`` lets callers skip memory gracefully."""
     credential = _openai_first()
 
     if credential is None:

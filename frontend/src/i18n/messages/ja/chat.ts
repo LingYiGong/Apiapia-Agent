@@ -209,13 +209,9 @@ export default {
 
   errors: {
     emptyEdit: "メッセージが空です",
-    editFailed: "メッセージを編集できませんでした",
-    regenerateFailed: "再生成できませんでした",
     regenerateNoSource: "この回答に対応する質問が見つかりませんでした",
-    resendFailedTitle: "再送信に失敗し、会話は新しい質問で切り詰められました",
     resendFailedDesc:
       "{reason}。そのメッセージ以降のコンテンツは削除されました。再送信するか、ページを再読み込みして現在の状態を確認してください。",
-    networkReason: "ネットワークエラー",
     memoryTogglePersistFailed: "記憶トグルを保存できませんでした。再読み込みすると元に戻ります",
   },
 

@@ -38,15 +38,7 @@ VIDEO_DRAW_PATTERNS = [
 
 
 def should_generate_video(text: Optional[str]) -> Tuple[bool, Optional[str], str]:
-    """
-    Evaluates whether the user message is requesting AI video generation.
-
-    Returns:
-        (is_video_gen, prompt, aspect_ratio)
-        - is_video_gen: bool
-        - prompt: cleaned prompt string for the video model
-        - aspect_ratio: "16:9" (default landscape), "9:16" (portrait), or "1:1"
-    """
+    """Return ``(is_video_gen, prompt, aspect_ratio)`` by detecting video generation intent."""
     if not text or not text.strip():
         return False, None, "16:9"
 

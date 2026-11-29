@@ -9,15 +9,7 @@ function tr(key: MessageKey, values?: TranslateValues): string {
   return getTranslator(resolveStoredLocale())(key, values);
 }
 
-/**
- * Hard cap on one recording.
- *
- * Not a politeness limit: OpenRouter's transcription endpoint times out
- * upstream at ~60 seconds of *processing*, so a recording long enough to
- * approach that returns an error instead of a transcript. Stopping at 60s of
- * wall-clock recording keeps the request comfortably inside it and still gives
- * the user a usable transcript of whatever they managed to say.
- */
+/** Hard cap on one recording (seconds) to stay well within the ~60s STT gateway timeout. */
 export const MAX_RECORDING_SECONDS = 60;
 
 /** How often the level meter samples the analyser. ~20fps is smooth enough. */
@@ -29,32 +21,11 @@ export interface RecordedAudio {
 }
 
 export interface UseAudioRecorderOptions {
-  /**
-   * Called when recording stops itself at MAX_RECORDING_SECONDS.
-   *
-   * This exists because the hook owns the cap but not the transcription: the
-   * timer cannot return its blob through `stop()`, whose promise belongs to
-   * whoever called it. Without this, hitting the limit would silently discard
-   * the recording — the user's microphone was open for a full minute and the
-   * result would vanish.
-   */
+  /** Called when recording auto-stops at MAX_RECORDING_SECONDS so the clip is not discarded. */
   onAutoStop?: (audio: RecordedAudio) => void;
 }
 
-/**
- * Mic recording via MediaRecorder.
- *
- * Browser-only by design: every client of this app is already a browser (or a
- * Capacitor WebView wrapping one), and getUserMedia is the only capture path
- * that needs no system dependency, no audio device passthrough into a
- * container, and no extra port in the compose file.
- *
- * The thing this hook is careful about is not leaking the microphone. Every
- * track opened here is stopped in `release`, and cleanup runs both when
- * recording stops normally and when the component unmounts mid-recording. A
- * held-open stream keeps the browser's recording indicator lit forever and
- * keeps capturing audio long after the user believes they stopped.
- */
+/** Mic recording via MediaRecorder; stops all tracks on stop and unmount to avoid leaking the mic. */
 export interface AudioRecorder {
   isRecording: boolean;
   /** Seconds elapsed in the current recording. */

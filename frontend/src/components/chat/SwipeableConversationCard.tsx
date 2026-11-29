@@ -20,18 +20,7 @@ import {
   menuSeparatorClass,
 } from "@/components/common/surfaces";
 
-/**
- * 可左右滑动的会话卡片（移动端历史列表）。
- *
- * 从 MobileHistoryView 拆出：该视图有 800 行，其中一半是这张卡片的触摸手势
- * 状态机，混在一起会让「列表怎么分组」和「卡片怎么滑动」互相干扰。
- *
- * 手势规则：
- *   - 部分右滑 → 露出「置顶/取消置顶」
- *   - 部分左滑 → 露出「删除」
- *   - 满阈值 → 直接执行（切换置顶 / 删除）
- *   - 手指按下后先判定横向还是纵向，纵向滚动立刻交还给页面（isHorizontalRef）
- */
+/** 可左右滑动的移动端会话卡片（右滑置顶、左滑删除，纵向滑动交还页面滚动）。 */
 
 const BUTTON_WIDTH = 76;
 const FULL_SWIPE_THRESHOLD = 135;

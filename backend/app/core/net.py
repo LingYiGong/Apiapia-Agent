@@ -70,17 +70,7 @@ def _is_blocked(ip: Union[ipaddress.IPv4Address, ipaddress.IPv6Address]) -> bool
 
 
 async def ensure_public_url(url: str, *, allow_http: bool) -> str:
-    """Return ``url`` unchanged when it is safe for the server to fetch.
-
-    Args:
-        url: the absolute URL to validate.
-        allow_http: ``False`` for anything that carries a credential (a stored
-            ``base_url``), ``True`` for content fetches where plaintext only costs
-            integrity, not secrecy.
-
-    Raises:
-        UnsafeURLError: with a message meant to be shown to the user as-is.
-    """
+    """Validate that ``url`` is a safe public URL to fetch (set ``allow_http=False`` for credentialed endpoints)."""
     candidate = (url or "").strip()
     if not candidate:
         raise UnsafeURLError(tr("URL_EMPTY"))

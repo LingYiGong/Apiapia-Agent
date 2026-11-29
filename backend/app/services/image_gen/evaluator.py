@@ -56,15 +56,7 @@ DRAW_PATTERNS = [
 
 
 def should_generate_image(text: Optional[str]) -> Tuple[bool, Optional[str], str]:
-    """
-    Evaluates whether the user message is requesting AI image generation.
-
-    Returns:
-        (is_image_gen, prompt, size)
-        - is_image_gen: bool
-        - prompt: cleaned prompt string for the image model
-        - size: "1024x1024", "1792x1024" (landscape), or "1024x1792" (portrait)
-    """
+    """Return ``(is_image_gen, prompt, size)`` by detecting image generation intent."""
     if not text or not text.strip():
         return False, None, "1024x1024"
 

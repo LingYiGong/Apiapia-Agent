@@ -3,7 +3,7 @@ import { AuthProvider } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
 import { I18nProvider } from "@/i18n";
 import { UpdatePrompt } from "@/components/common/UpdatePrompt";
-import { CapacitorInit } from "@/components/common/CapacitorInit";
+import { AppResumeInit } from "@/components/common/AppResumeInit";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -66,7 +66,7 @@ export default function RootLayout({
           <I18nProvider>
             <AuthProvider>
               <TooltipProvider delayDuration={200} skipDelayDuration={300}>
-                <CapacitorInit />
+                <AppResumeInit />
                 <UpdatePrompt />
                 {children}
               </TooltipProvider>

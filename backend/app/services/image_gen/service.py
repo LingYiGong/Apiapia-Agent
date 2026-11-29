@@ -212,28 +212,7 @@ class ImageGenerationService:
         model: Optional[str] = None,
         free_only: bool = False
     ) -> Dict[str, Any]:
-        """
-        Generate image from prompt.
-
-        Args:
-            model: explicit model id chosen by the user. When given, the provider
-                is resolved from the catalog entry instead of the global
-                IMAGE_GEN_PROVIDER setting. When omitted, the zero-cost default
-                is used, so generation never depends on a paid model unless the
-                user explicitly picked one.
-            free_only: restrict generation to the configured zero-cost model
-                whitelist. No paid model is called and no paid fallback retry
-                happens on failure.
-
-        Returns:
-            {
-                "url": str,
-                "prompt": str,
-                "revised_prompt": Optional[str],
-                "model": str,
-                "provider": str
-            }
-        """
+        """Generate an image from ``prompt`` (falls back to free default model; ``free_only`` blocks paid retries)."""
         resolved_model = model or self.default_image_model()
         provider = None
 

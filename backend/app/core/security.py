@@ -1,45 +1,8 @@
-import base64
 from datetime import datetime, timedelta, timezone
 from typing import Any, Union, Optional
 from jose import jwt, JWTError
 import bcrypt
-from cryptography.fernet import Fernet
 from app.core.config import settings
-
-
-def get_fernet() -> Fernet:
-    """Get Fernet cipher from API_KEY_ENCRYPTION_KEY, padding or slicing if needed."""
-    raw_key = settings.API_KEY_ENCRYPTION_KEY.encode()
-    # Fernet requires 32 url-safe base64-encoded bytes
-    try:
-        # Check if already valid 32 urlsafe bytes
-        decoded = base64.urlsafe_b64decode(raw_key)
-        if len(decoded) == 32:
-            return Fernet(raw_key)
-    except Exception:
-        pass
-    # Fallback safe key derivation
-    safe_key = base64.urlsafe_b64encode(raw_key.ljust(32, b"0")[:32])
-    return Fernet(safe_key)
-
-
-def encrypt_api_key(plain_text: str) -> str:
-    """Encrypt an API key before saving to the database."""
-    if not plain_text:
-        return ""
-    fernet = get_fernet()
-    return fernet.encrypt(plain_text.encode()).decode()
-
-
-def decrypt_api_key(cipher_text: str) -> str:
-    """Decrypt an encrypted API key."""
-    if not cipher_text:
-        return ""
-    try:
-        fernet = get_fernet()
-        return fernet.decrypt(cipher_text.encode()).decode()
-    except Exception:
-        return ""
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:

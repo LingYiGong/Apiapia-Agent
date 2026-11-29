@@ -31,17 +31,7 @@ class ApiError(HTTPException):
 
 
 def install_error_handler(app: Any) -> None:
-    """给 app 注册一个 HTTPException 处理器，补上 ``code`` 字段。
-
-    覆盖 FastAPI 默认的 ``http_exception_handler``。默认实现只输出
-    ``{"detail": ...}``；这里在 ``detail`` 是字符串且异常带 ``code`` 时
-    多输出一个 ``code``，其余情况（detail 是校验错误数组、重定向触发的
-    ``HTTPException``）原样透传。
-
-    刻意**不**替换成自定义的 Exception 兜底：默认处理器对
-    ``headers`` 的处理（``WWW-Authenticate`` 等）是有意义的，那部分逻辑
-    直接复用 ``fastapi.exception_handlers.http_exception_handler``。
-    """
+    """注册 HTTPException 处理器：为带 code 的字符串 detail 补充 code 字段，其余透传默认处理器以保留 headers。"""
 
     from fastapi.exception_handlers import http_exception_handler
     from starlette.requests import Request

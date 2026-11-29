@@ -142,7 +142,6 @@ rem The remaining two are best-effort: a missing translation should not block
 rem a release, whereas a missing README.md would.
 for %%R in (README.zh-CN.md README.zh-TW.md README.ja.md) do if exist %%R copy /y %%R "%STAGE%\%%R"
 if exist VERSION copy /y VERSION "%STAGE%\VERSION"
-if exist apiapia_architecture_v2.md copy /y apiapia_architecture_v2.md "%STAGE%\apiapia_architecture_v2.md"
 if exist .env copy /y .env "%STAGE%\.env"
 
 rem gen_env_example copies the repo's .env.example when present and falls back to

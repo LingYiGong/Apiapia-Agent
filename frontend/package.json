@@ -13,17 +13,9 @@
     "build": "node scripts/build-runner.js",
     "build:export": "node scripts/build-runner.js --export",
     "start": "next start",
-    "lint": "next lint",
-    "cap:sync": "cap sync",
-    "cap:ios": "cap open ios",
-    "cap:android": "cap open android"
+    "lint": "next lint"
   },
   "dependencies": {
-    "@capacitor/app": "^6.0.0",
-    "@capacitor/core": "^6.0.0",
-    "@capacitor/keyboard": "^6.0.0",
-    "@capacitor/splash-screen": "^6.0.0",
-    "@capacitor/status-bar": "^6.0.0",
     "@radix-ui/react-avatar": "^1.1.0",
     "@radix-ui/react-dialog": "^1.1.1",
     "@radix-ui/react-dropdown-menu": "^2.1.1",
@@ -51,8 +43,6 @@
     "tailwind-merge": "^2.5.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.0.0",
-    "@capacitor/ios": "^6.0.0",
     "@types/katex": "^0.16.7",
     "@types/node": "^20.16.5",
     "@types/react": "^18.3.5",

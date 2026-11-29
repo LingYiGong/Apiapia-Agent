@@ -2,10 +2,6 @@ from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
 from typing import Optional
 
-from app.services.llm.factory import SUPPORTED_PROVIDERS  # noqa: F401
-
-MAX_API_KEY_LEN = 512
-
 
 class UserSettingUpdate(BaseModel):
     default_model: Optional[str] = Field(default=None, max_length=100)
@@ -47,41 +43,6 @@ class UserSettingResponse(BaseModel):
     temperature: float
     memory_enabled: bool
     web_search_mode: str = "auto"
-    created_at: datetime
-    updated_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-class ModelConfigCreate(BaseModel):
-    """Create or replace the credential for one (provider, model) pair."""
-
-    provider: str = Field(min_length=1, max_length=50)
-    model: str = Field(min_length=1, max_length=100)
-    api_key: Optional[str] = Field(default=None, max_length=MAX_API_KEY_LEN)
-    base_url: Optional[str] = Field(default=None, max_length=255)
-    enabled: bool = True
-
-
-class ModelConfigUpdate(BaseModel):
-    """Partial update of an existing credential."""
-
-    api_key: Optional[str] = Field(default=None, max_length=MAX_API_KEY_LEN)
-    base_url: Optional[str] = Field(default=None, max_length=255)
-    enabled: Optional[bool] = None
-
-
-class ModelConfigResponse(BaseModel):
-    """Credential response model."""
-
-    id: str
-    user_id: str
-    provider: str
-    model: str
-    has_api_key: bool
-    base_url: Optional[str] = None
-    enabled: bool
     created_at: datetime
     updated_at: datetime
 

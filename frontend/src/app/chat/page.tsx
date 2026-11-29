@@ -507,18 +507,7 @@ export default function ChatPage({
     }
   };
 
-  /**
-   * 上传图片后确保当前对话模型能看图，不能看就自动换一个多模态模型并提示。
-   *
-   * - 只看图片：文档类附件由后端解析成文本塞进提示词，纯文本模型也能读。
-   * - 只管对话模式：绘图 / 视频模式下附件是参考图，用的是绘图 / 视频模型，
-   *   handleModelChange 在这两种模式下改的也不是对话模型。
-   * - 选哪个：与当前模型同为免费 / 付费的多模态模型优先，不因为传了张图就把
-   *   用户悄悄切到付费线路；同档里优先用户的默认模型，其余按选择器的展示顺序。
-   *
-   * 由 ChatArea 在图片处理完成后调用，此时离触发时的渲染已隔了几次 await，
-   * 所以模式 / 模型 / 目录都从 ref 读，避免拿到旧闭包里的值。
-   */
+  /** 上传图片后若当前对话模型不支持识图，则自动切换至同档位多模态模型（从 ref 读取最新状态）。 */
   const handleRequireMultimodalModel = () => {
     if (creationModeRef.current !== "chat") return;
     const catalog = availableModelsRef.current;
@@ -1046,14 +1035,7 @@ export default function ChatPage({
     }
   };
 
-  /**
-   * 记忆开关。
-   *
-   * 此前这里只有 `setMemoryEnabled(!memoryEnabled)`，**没有写回服务端**，
-   * 而同一页面的联网检索开关是会 PATCH /settings 的。于是用户在侧栏关掉
-   * 长期记忆，刷新后 loadConfiguredModels 又从 /settings 把开关读回开启 ——
-   * 看起来像开关坏了。现在两者行为一致。
-   */
+  /** 切换记忆开关并持久化到服务端 /settings。 */
   const handleToggleMemoryEnabled = useCallback(() => {
     setMemoryEnabled((prev) => {
       const next = !prev;

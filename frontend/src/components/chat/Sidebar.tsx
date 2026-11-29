@@ -117,15 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onReorderPinned(ids);
   };
 
-  /**
-   * 键盘可达性：整行的 onClick 只服务鼠标，此前键盘用户**完全无法打开任何会话**。
-   * 所以重命名态之外，标题渲染成一个真正的 <button>：Enter / Space 由原生行为处理，
-   * aria-current 标记当前会话。外层 div 仍保留 onClick 以维持「点行内任意处都能
-   * 打开」的手感；button 侧 stopPropagation 避免同一次点击触发两次。
-   *
-   * 不给外层加 role="button"：行内还嵌着 4 个操作按钮，而 button 角色不允许
-   * 交互后代，那样会破坏 a11y 树。
-   */
+  /** 外层 div 保留整行点击，内层标题用原生 <button> 支持键盘（不给外层加 role="button" 以免嵌套交互后代）。 */
   const renderRow = (
     c: Conversation,
     opts: { showSortControls: boolean; isFirst: boolean; isLast: boolean }

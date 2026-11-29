@@ -24,31 +24,7 @@ import {
 import { overlaySurfaceClass } from "@/components/common/surfaces";
 import { cn } from "@/lib/utils";
 
-/**
- * 用户头像菜单（唯一实现）。
- *
- * 此前这里有两份手写副本：
- *   - components/layout/Navbar.tsx:89-143        桌面：胶囊触发器 + 用户名 + 徽章
- *                                               + 3 个 <Link> + 退出
- *   - components/layout/UserAvatarDropdown.tsx  移动：圆形触发器 + 用户卡
- *                                               + 内联主题三段 + 3 个带箭头的
- *                                               单元格 + 退出
- *
- * 内容、目的地、徽章配色全都一致，只有触发器形态和链接渲染方式不同。
- * 结果是：移动端菜单有 active 指示，桌面端没有；桌面端用 <Link>（可中键新开、
- * 可被搜索引擎抓取），移动端用 onClick —— 行为不一致本身就是 bug 温床。
- *
- * 现在合并为一个组件，variant 只影响两处：
- *   - 触发器形态：桌面是胶囊（头像 + 用户名 + 徽章），移动是圆形纯头像
- *   - 菜单项的跳转方式：desktop → <Link>（可中键新开、可被爬虫抓取）；
- *     mobile → onClick 切换 SPA 页签（整页跳转代价大且会丢状态）
- *
- * 菜单项的**视觉**两端完全一致（色调图标方块 + 文字 + 右箭头）。此前桌面端
- * 渲染的是裸图标 + 文字，与移动端像是两个不同的菜单 —— 行样式里还留着
- * `isDesktop ? "px-2.5 py-2" : "px-2.5 py-2"` 这种两分支值相同的死代码，
- * 说明当时并未真正区分过。唯一保留的视觉差异是「外观风格」三档：桌面顶栏
- * 已有独立的 <ThemeToggle>，同屏放两个主题入口会造成困惑。
- */
+/** 用户头像菜单（desktop 用 <Link>，mobile 切换 SPA 页签）。 */
 
 export interface UserAvatarMenuProps {
   variant?: "desktop" | "mobile";

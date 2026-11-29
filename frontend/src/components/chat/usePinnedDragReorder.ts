@@ -3,17 +3,7 @@
 import React from "react";
 import type { Conversation } from "@/types";
 
-/**
- * 置顶会话的触摸拖拽排序。
- *
- * 从 MobileHistoryView 里抽出：它是一段与渲染无关的原生事件绑定（window 级
- * touchmove/mousemove + preventDefault + 震动反馈），混在 800 行的视图里既难读
- * 也难测。
- *
- * ITEM_STEP 必须是「卡片高度 + 列表间距」。此前它是个魔数 74，卡片高度则写在
- * 另一处的 p-3.5 与 gap-1.5 里 —— 改卡片内边距而不改这里，拖拽就会错位。
- * 现在两个数值都从卡片组件导出。
- */
+/** 置顶会话的触摸拖拽排序（步距常量从卡片组件导出以保持对齐）。 */
 
 /** 拖拽一步的行距。必须与 SwipeableConversationCard 的实际高度保持一致。 */
 export const ITEM_STEP = 74;

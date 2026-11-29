@@ -1,22 +1,16 @@
 import logging
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select
 from datetime import datetime, timezone
-from typing import List, Optional, Any
+from typing import Optional, Any
 from app.core.database import get_db
 from app.core.config import settings as app_settings
-from app.core.net import UnsafeURLError, ensure_public_url
-from app.core.security import encrypt_api_key
 from app.models.user import User
-from app.models.setting import UserSetting, ModelConfig
+from app.models.setting import UserSetting
 from app.schemas.setting import (
     UserSettingUpdate,
     UserSettingResponse,
-    ModelConfigCreate,
-    ModelConfigUpdate,
-    ModelConfigResponse,
-    SUPPORTED_PROVIDERS,
 )
 from app.api.v1.deps import get_current_user
 from app.core.errors import ApiError
@@ -26,31 +20,9 @@ from app.services.image_gen import image_gen_service
 from app.services.video_gen import video_gen_service
 from app.services.speech.service import CAPABILITY_STT, CAPABILITY_TTS, speech_service
 
-from app.services.model_credentials import resolve_user_llm_credentials  # noqa: F401
-
 logger = logging.getLogger("settings_api")
 
 router = APIRouter(prefix="/settings", tags=["settings"])
-
-#: Upper bound on stored credentials per account.
-MAX_MODEL_CONFIGS_PER_USER = 20
-
-
-async def _validate_base_url(base_url: Optional[str], provider: str) -> Optional[str]:
-    """Validate that base_url is an allowed public HTTPS address."""
-    candidate = (base_url or "").strip()
-    if not candidate:
-        return None
-
-    try:
-        return await ensure_public_url(candidate, allow_http=False)
-    except UnsafeURLError as e:
-        logger.info(
-            "Refused base_url for provider=%s url=%r: %s", provider, candidate, e
-        )
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
-        ) from e
 
 
 async def _validate_visual_model(
@@ -317,132 +289,3 @@ async def update_user_settings(
 
     return setting
 
-
-# Caller-supplied provider credentials (BYO API key)
-def _normalize_provider(raw: str) -> str:
-    name = (raw or "").strip().lower()
-    if name not in SUPPORTED_PROVIDERS:
-        raise ApiError(
-            status.HTTP_400_BAD_REQUEST,
-            "UNSUPPORTED_PROVIDER",
-            value=raw,
-            supported=", ".join(SUPPORTED_PROVIDERS),
-        )
-    return name
-
-
-@router.get("/model-configs", response_model=List[ModelConfigResponse])
-async def list_model_configs(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """List the caller's own credentials. Never includes the key material."""
-    stmt = (
-        select(ModelConfig)
-        .where(ModelConfig.user_id == current_user.id)
-        .order_by(ModelConfig.provider.asc(), ModelConfig.model.asc())
-    )
-    return (await db.execute(stmt)).scalars().all()
-
-
-@router.put("/model-configs", response_model=ModelConfigResponse)
-async def upsert_model_config(
-    payload: ModelConfigCreate,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Create or replace the credential for one (provider, model) pair.
-
-    Idempotent on (provider, model): resubmitting rotates the stored key rather
-    than creating a duplicate row.
-    """
-    provider = _normalize_provider(payload.provider)
-    model = payload.model.strip()
-    api_key = (payload.api_key or "").strip()
-    if not api_key:
-        raise ApiError(status.HTTP_400_BAD_REQUEST, "API_KEY_REQUIRED")
-    base_url = await _validate_base_url(payload.base_url, provider)
-
-    stmt = select(ModelConfig).where(
-        ModelConfig.user_id == current_user.id,
-        ModelConfig.provider == provider,
-        ModelConfig.model == model,
-    )
-    cfg = (await db.execute(stmt)).scalar_one_or_none()
-
-    if cfg is None:
-        count_stmt = select(func.count(ModelConfig.id)).where(ModelConfig.user_id == current_user.id)
-        existing = (await db.execute(count_stmt)).scalar() or 0
-        if existing >= MAX_MODEL_CONFIGS_PER_USER:
-            raise ApiError(
-                status.HTTP_400_BAD_REQUEST,
-                "TOO_MANY_CREDENTIALS",
-                max=MAX_MODEL_CONFIGS_PER_USER,
-            )
-        cfg = ModelConfig(user_id=current_user.id, provider=provider, model=model)
-        db.add(cfg)
-
-    cfg.api_key_encrypted = encrypt_api_key(api_key)
-    cfg.base_url = base_url
-    cfg.enabled = payload.enabled
-    cfg.updated_at = datetime.now(timezone.utc)
-
-    await db.commit()
-    await db.refresh(cfg)
-    logger.info("Caller %s saved a credential for provider=%s model=%s (key_len=%d)",
-                current_user.id, provider, model, len(api_key))
-    return cfg
-
-
-@router.patch("/model-configs/{config_id}", response_model=ModelConfigResponse)
-async def update_model_config(
-    config_id: str,
-    payload: ModelConfigUpdate,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Rotate the key, change the endpoint, or toggle enabled on one entry.
-
-    Omitting api_key leaves the stored key untouched; sending "" clears it, after
-    which the provider falls back to the server's own configuration.
-    """
-    cfg = await db.get(ModelConfig, config_id)
-    # 404 rather than 403 for someone else's row: this endpoint must not confirm
-    # that a given id exists in another account.
-    if cfg is None or cfg.user_id != current_user.id:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "CREDENTIAL_NOT_FOUND")
-
-    # model_fields_set distinguishes "not submitted" from an explicit null.
-    if "api_key" in payload.model_fields_set:
-        raw_key = payload.api_key or ""
-        cfg.api_key_encrypted = encrypt_api_key(raw_key.strip()) if raw_key.strip() else None
-        if not raw_key.strip():
-            logger.info("Caller %s cleared the stored key for config=%s", current_user.id, config_id)
-
-    if "base_url" in payload.model_fields_set:
-        cfg.base_url = await _validate_base_url(payload.base_url, cfg.provider)
-
-    if payload.enabled is not None:
-        cfg.enabled = payload.enabled
-
-    cfg.updated_at = datetime.now(timezone.utc)
-    await db.commit()
-    await db.refresh(cfg)
-    return cfg
-
-
-@router.delete("/model-configs/{config_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_model_config(
-    config_id: str,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Remove one of the caller's credentials. Falls back to server config after."""
-    cfg = await db.get(ModelConfig, config_id)
-    if cfg is None or cfg.user_id != current_user.id:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "CREDENTIAL_NOT_FOUND")
-
-    await db.delete(cfg)
-    await db.commit()
-    logger.info("Caller %s deleted credential config=%s", current_user.id, config_id)
-    return None

@@ -12,16 +12,7 @@ function tr(key: MessageKey, values?: TranslateValues): string {
   return getTranslator(resolveStoredLocale())(key, values);
 }
 
-/**
- * Client for the speech endpoints (`/api/speech/*` on the backend).
- *
- * These do not go through `apiRequest` for two reasons. `/speech/speak` answers
- * with an audio byte stream, not JSON, so it needs `response.blob()` rather
- * than `response.json()` — and `/speech/transcribe` posts multipart/form-data,
- * where `apiRequest` would set a JSON Content-Type that the browser then
- * refuses to attach a multipart boundary to. Both are three lines of fetch
- * each; duplicating that beats bending the shared helper.
- */
+/** Client for `/api/speech/*` (uses raw fetch for binary audio streams and multipart uploads). */
 
 /**
  * Mirrors the backend's SPEECH_MAX_AUDIO_BYTES. Duplicated deliberately rather
@@ -34,18 +25,7 @@ const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 /** Mirrors the backend's SPEECH_MAX_TEXT_CHARS, for the same reason. */
 export const MAX_SPEECH_CHARS = 4000;
 
-/**
- * Recording formats to try, best first.
- *
- * Opus-in-WebM is the only choice that is both widely supported *and*
- * compressed — around 24 kbps against ~1.5 Mbps for a browser's default WAV —
- * which is what makes the 25 MB ceiling and the ~60s upstream timeout survivable
- * for a normal voice memo. The mp4/m4a entry is what Safari and iOS produce.
- *
- * Checked with `isTypeSupported` rather than assumed: passing an unsupported
- * mimeType to the MediaRecorder constructor throws on some browsers and is
- * silently ignored on others.
- */
+/** Recording mimeTypes in preference order (Opus-in-WebM first; mp4 for Safari/iOS). */
 const RECORDER_MIME_PREFERENCE = [
   "audio/webm;codecs=opus",
   "audio/webm",
@@ -132,18 +112,7 @@ export interface TranscriptionResult {
   usage?: Record<string, unknown>;
 }
 
-/**
- * Transcribe recorded or uploaded audio.
- *
- * Sent as multipart/form-data rather than base64: the payload is already binary
- * and base64 would cost an extra third of the bandwidth on a file that is
- * already the largest thing in the request.
- *
- * There is deliberately no `model` option. The transcription model is the
- * account's own setting, chosen in the settings page and resolved server-side;
- * letting the caller name one would be an unauthenticated way to route traffic
- * at an arbitrary, possibly unentitled, model.
- */
+/** Transcribe audio via multipart/form-data (STT model is resolved server-side from user settings). */
 export async function transcribeAudio(
   blob: Blob,
   opts: TranscribeOptions & { filename?: string } = {}
@@ -193,17 +162,7 @@ export interface SpeakOptions {
   signal?: AbortSignal;
 }
 
-/**
- * Synthesize speech and return the audio as a Blob.
- *
- * The response is a raw audio stream, so this cannot go through `apiRequest`:
- * that parses every success as JSON and would throw on the binary body.
- *
- * Like transcription, the model is not caller-chosen — it comes from the
- * account's `tts_model` setting. `voice` is the one thing that stays per-call,
- * because it is a presentation preference within that model, and the server
- * validates it against the model's synced voice list.
- */
+/** Synthesize speech and return an audio Blob (TTS model is resolved server-side; `voice` is validated per call). */
 export async function speakText(text: string, opts: SpeakOptions = {}): Promise<Blob> {
   const trimmed = (text || "").trim();
   if (!trimmed) {
@@ -238,18 +197,7 @@ export async function speakText(text: string, opts: SpeakOptions = {}): Promise<
   return response.blob();
 }
 
-/**
- * Reduce a markdown reply to prose worth speaking.
- *
- * A TTS model reads its input verbatim, so handing it raw assistant markdown
- * means it pronounces code fences, table pipes, LaTeX and image URLs out loud.
- * That is worse than useless — it is several seconds of noise per answer — so
- * the structural markup is stripped first.
- *
- * This is a cheap regex pass, not a markdown parse: the goal is "remove things
- * that should not be spoken", and a real parse would cost a full render per
- * message just to throw it away.
- */
+/** Strip code fences, LaTeX, links, and markdown syntax before sending text to TTS. */
 export function textForSpeech(markdown: string): string {
   if (!markdown) return "";
   return markdown
@@ -281,15 +229,7 @@ export function textForSpeech(markdown: string): string {
     .trim();
 }
 
-/**
- * 把长文本切成不超过上限的若干段，尽量切在句末。
- *
- * Providers cap a single synthesis request (the backend caps it at
- * MAX_SPEECH_CHARS), and a long answer would otherwise either fail outright or be
- * read in one breathless rush. Cutting at a sentence boundary keeps the seams
- * inaudible; the 40% floor stops a single long clause from producing a tiny first
- * chunk followed by one enormous remainder.
- */
+/** Split long text into chunks <= maxChars at sentence boundaries (40% floor avoids tiny leading chunks). */
 export function splitForSpeech(
   text: string,
   maxChars: number = MAX_SPEECH_CHARS

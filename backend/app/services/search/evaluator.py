@@ -281,15 +281,7 @@ async def evaluate_and_generate_search_query(
     api_key: Optional[str] = None,
     base_url: Optional[str] = None,
 ) -> Tuple[bool, str, List[str], str, Optional[str]]:
-    """
-    基于 ChatGPT 级智能语义决策与关键词重写机制：
-    1. mode == 'off': 直接返回不搜索
-    2. mode == 'on': 直接触发搜索，并使用 LLM 重写提炼精准搜索词
-    3. mode == 'auto': 
-       - 优先通过 _fast_heuristic_check 进行极速正则短路（0ms）
-       - 若未命中短路规则，调用轻量 LLM 进行上下文感知意图判断与搜索词重写（200~400ms）
-       - 若 LLM 响应异常或超时，自动平滑兜底至本地规则，绝不阻断正常聊天流程。
-    """
+    """根据 mode（off/on/auto）决定是否联网检索，并在需要时由轻量 LLM 改写查询词（超时回落本地规则）。"""
     msg = (user_message or "").strip()
     if not msg:
         return False, "", [], "general", None

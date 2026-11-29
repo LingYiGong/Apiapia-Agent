@@ -23,15 +23,6 @@ class MemorySearchResponse(BaseModel):
     has_more: bool
 
 
-class ConsolidationPlanItem(BaseModel):
-    id: Optional[str] = None
-    text: str
-    old_text: Optional[str] = None
-    category: Optional[str] = None
-    importance: Optional[int] = None
-    reason: Optional[str] = None
-
-
 class ConsolidationPlan(BaseModel):
     to_delete: List[Dict[str, Any]] = []
     to_update: List[Dict[str, Any]] = []

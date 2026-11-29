@@ -46,14 +46,7 @@ export function SvgRenderer({ svgCode }: { svgCode: string }) {
   const [viewMode, setViewMode] = React.useState<"preview" | "code">("preview");
   const { copied, copy } = useClipboard();
 
-  /**
-   * 预览走 `sandbox=""` 的 iframe 渲染，而不是 dangerouslySetInnerHTML。
-   * SVG 来源是**模型输出**，而模型会原样回显用户粘贴的内容，等于把外部
-   * 文本直接插进页面。只剥掉 `<script>` 是不够的：`<img onerror>`、`<svg onload>`、
-   * `<foreignObject><iframe src="javascript:...">`、`xlink:href="javascript:"` 全部可执行。
-   * 空 sandbox 给予 iframe 一个独立的不透明源：脚本、表单、弹窗全被禁用，
-   * SVG 只能当静态图像渲染，这才是真正的隔离边界（正则剥 script 只是纵深防御）。
-   */
+  /** 使用空 sandbox iframe 隔离模型输出的 SVG，禁用脚本/表单/弹窗。 */
   const svgSrcDoc = React.useMemo(() => {
     const stripped = svgCode.replace(/<\/?script[\s\S]*?>/gi, "");
     return [

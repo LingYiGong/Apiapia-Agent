@@ -3,11 +3,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="icons/apiapia-logo.svg">
-    <source media="(prefers-color-scheme: light)" srcset="icons/apiapia-logo.svg">
-    <img src="icons/apiapia-logo.svg" alt="Apiapia AI Logo" width="620">
-  </picture>
+  <img src="icons/apiapia-logo.svg" alt="Apiapia AI Logo" width="620">
 </p>
 
 <p align="center">

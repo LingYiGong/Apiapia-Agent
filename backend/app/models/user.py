@@ -21,4 +21,3 @@ class User(Base):
     # Relationships
     conversations = relationship("Conversation", back_populates="user", cascade="all, delete-orphan")
     settings = relationship("UserSetting", back_populates="user", uselist=False, cascade="all, delete-orphan")
-    model_configs = relationship("ModelConfig", back_populates="user", cascade="all, delete-orphan")

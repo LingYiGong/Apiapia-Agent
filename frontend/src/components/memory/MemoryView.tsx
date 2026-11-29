@@ -115,17 +115,7 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
   const [showRollbackConfirm, setShowRollbackConfirm] = useState(false);
   const [isRollingBack, setIsRollingBack] = useState(false);
 
-/**
- * 时间分组小标（最近 24 小时 / 最近 3 天 / 最近 7 天 / 更早）。
- *
- * 浏览态与检索态**用同一套分组**：向量搜索只负责挑出「哪些记忆相关」，
- * 挑出来之后按时间摆放，与浏览态的口径一致 —— 否则用户在同一页面里会看到
- * 两种排序规则，检索一次位置就全变了。
- *
- * 缺时间的条目（后端拿不到 created_at/updated_at 时会返回空），
- * getTime 得到 0，落进「更早」；<MemoryCard> 同时不渲染时间行，
- * 不会给它们编造一个时间。
- */
+  /** 浏览态与检索态共用时间分组；缺时间条目落入「更早」。 */
   const groupedSections = useMemo(
     () =>
       groupByTimeBuckets<NormalizedMemory>(memories, {

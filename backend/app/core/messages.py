@@ -1,21 +1,4 @@
-"""后端错误消息与系统通知的多语言文案词典。
-
-与前端 ``frontend/src/i18n/messages/`` 是两套独立的词典，职责不同：
-
-* 这里只管**后端自己产生**的消息 —— HTTP 错误的 detail、模型/凭证校验失败、
-  请求体超限等。前端词典管界面文案。
-* 两边靠**错误码**（本文件的键）对齐，不靠文案内容对齐。所以改这里的
-  措辞不会牵动前端；新增一种语言也只需要在这里补一张表。
-
-占位符名必须与键名一起保留：``tr("PINNED_IDS_UNKNOWN", ids="…")`` 依赖
-``{ids}`` 在四种语言里都存在且同名。中英日的语序差异靠占位符位置吸收，
-不做任何拼接。
-
-新增错误码的规矩：先在这里加齐四种语言，再在 api/v1/*.py 里用
-``ApiError(status_code, "CODE", …)`` 抛。漏了某种语言不会报错，会静默
-回落到简体中文 —— 所以这里刻意把 ``TABLES`` 写成四张完整显式的表，
-新增时漏写能一眼看出来。
-"""
+"""后端错误码与系统通知的多语言文案词典（按错误码与前端解耦，缺失语言静默回落简体中文）。"""
 
 from __future__ import annotations
 
@@ -77,10 +60,6 @@ ZH_CN: Dict[str, str] = {
     "TRIAL_AUDIO_MODEL_FORBIDDEN": "当前账号处于体验模式，仅可使用免费{label}模型；「{name}」为计费模型。",
     # ── 偏好设置 ──
     "INVALID_WEB_SEARCH_MODE": "无效的联网检索模式：{value}（可选 auto / on / off）",
-    "UNSUPPORTED_PROVIDER": "不支持的 provider：{value}（可选：{supported}）",
-    "CREDENTIAL_NOT_FOUND": "凭证不存在",
-    "API_KEY_REQUIRED": "api_key 不能为空。如需清除已保存的密钥，请改用 PATCH 并提交空字符串。",
-    "TOO_MANY_CREDENTIALS": "最多保存 {max} 组自定义凭证，请先删除不再使用的条目。",
     # ── 语音 ──
     "AUDIO_FILE_TOO_LARGE": "音频文件超过 {limit}MB 上限，请压缩或分段录音",
     "SPEECH_NOT_CONFIGURED": "语音功能未配置：请在 .env 中设置 OPENROUTER_API_KEY",
@@ -93,7 +72,8 @@ ZH_CN: Dict[str, str] = {
     "REQUEST_BODY_TOO_LARGE": "请求体过大（{size}MB），上限 {limit}MB。请减少附件数量或体积后重试。",
     # ── 模型族称谓（用于拼装上面几条消息）──
     "MODEL_KIND_STT": "语音识别",
-    "MODEL_KIND_TTS": "语音合成",    # ── 操作成功提示（非错误，也走同一套文案）──
+    "MODEL_KIND_TTS": "语音合成",
+    # ── 操作成功提示（非错误，也走同一套文案）──
     "SYNC_FAILED": "同步失败",
     "SYNC_DONE_NEW": "同步成功！从提供商新增发现了 {count} 个模型",
     "SYNC_DONE_UPTODATE": "同步完成，当前已是最新模型，未发现新模型",
@@ -153,10 +133,6 @@ ZH_TW: Dict[str, str] = {
     "TRIAL_VIDEO_MODEL_FORBIDDEN": "目前帳號處於體驗模式，僅可使用免費影片模型；「{name}」為計費模型。",
     "TRIAL_AUDIO_MODEL_FORBIDDEN": "目前帳號處於體驗模式，僅可使用免費{label}模型；「{name}」為計費模型。",
     "INVALID_WEB_SEARCH_MODE": "無效的網路檢索模式：{value}（可選 auto / on / off）",
-    "UNSUPPORTED_PROVIDER": "不支援的 provider：{value}（可選：{supported}）",
-    "CREDENTIAL_NOT_FOUND": "憑證不存在",
-    "API_KEY_REQUIRED": "api_key 不能為空。如需清除已儲存的密鑰，請改用 PATCH 並提交空字串。",
-    "TOO_MANY_CREDENTIALS": "最多儲存 {max} 組自訂憑證，請先刪除不再使用的項目。",
     "AUDIO_FILE_TOO_LARGE": "音訊檔案超過 {limit}MB 上限，請壓縮或分段錄音",
     "SPEECH_NOT_CONFIGURED": "語音功能未設定：請在 .env 中設定 OPENROUTER_API_KEY",
     "CANNOT_DISABLE_SELF": "不能停用目前登入的管理員帳號",
@@ -165,7 +141,8 @@ ZH_TW: Dict[str, str] = {
     "USER_NOT_FOUND": "使用者不存在",
     "REQUEST_BODY_TOO_LARGE": "請求內容過大（{size}MB），上限 {limit}MB。請減少附件數量或體積後重試。",
     "MODEL_KIND_STT": "語音辨識",
-    "MODEL_KIND_TTS": "語音合成",    # ── 操作成功提示（非錯誤，也走同一套文案）──
+    "MODEL_KIND_TTS": "語音合成",
+    # ── 操作成功提示（非錯誤，也走同一套文案）──
     "SYNC_FAILED": "同步失敗",
     "SYNC_DONE_NEW": "同步成功！從提供商新增發現了 {count} 個模型",
     "SYNC_DONE_UPTODATE": "同步完成，目前已是最新模型，未發現新模型",
@@ -225,10 +202,6 @@ EN: Dict[str, str] = {
     "TRIAL_VIDEO_MODEL_FORBIDDEN": "This account is in trial mode and can only use free video models; \"{name}\" is a paid model.",
     "TRIAL_AUDIO_MODEL_FORBIDDEN": "This account is in trial mode and can only use free {label} models; \"{name}\" is a paid model.",
     "INVALID_WEB_SEARCH_MODE": "Invalid web search mode: {value} (expected one of auto / on / off)",
-    "UNSUPPORTED_PROVIDER": "Unsupported provider: {value} (supported: {supported})",
-    "CREDENTIAL_NOT_FOUND": "Credential not found",
-    "API_KEY_REQUIRED": "api_key must not be empty. To clear a stored key, use PATCH with an empty string instead.",
-    "TOO_MANY_CREDENTIALS": "You can store at most {max} custom credentials. Remove ones you no longer use first.",
     "AUDIO_FILE_TOO_LARGE": "The audio file exceeds the {limit}MB limit. Compress it or record in shorter segments.",
     "SPEECH_NOT_CONFIGURED": "Speech is not configured: set OPENROUTER_API_KEY in the backend .env",
     "CANNOT_DISABLE_SELF": "You cannot disable the administrator account you are signed in with",
@@ -237,7 +210,8 @@ EN: Dict[str, str] = {
     "USER_NOT_FOUND": "User not found",
     "REQUEST_BODY_TOO_LARGE": "Request body too large ({size}MB); the limit is {limit}MB. Send fewer or smaller attachments and try again.",
     "MODEL_KIND_STT": "speech-to-text",
-    "MODEL_KIND_TTS": "text-to-speech",    # ── Success messages (not errors, but same tables) ──
+    "MODEL_KIND_TTS": "text-to-speech",
+    # ── Success messages (not errors, but same tables) ──
     "SYNC_FAILED": "Sync failed",
     "SYNC_DONE_NEW": "Sync complete: {count} new model(s) discovered from the provider",
     "SYNC_DONE_UPTODATE": "Sync complete: the catalog is already up to date",
@@ -294,10 +268,6 @@ JA: Dict[str, str] = {
     "TRIAL_VIDEO_MODEL_FORBIDDEN": "このアカウントは体験モードのため無料の動画生成モデルのみ使用できます。「{name}」は課金モデルです。",
     "TRIAL_AUDIO_MODEL_FORBIDDEN": "このアカウントは体験モードのため無料の{label}モデルのみ使用できます。「{name}」は課金モデルです。",
     "INVALID_WEB_SEARCH_MODE": "無効なウェブ検索モードです: {value}（auto / on / off のいずれか）",
-    "UNSUPPORTED_PROVIDER": "サポートされていない provider です: {value}（利用可能: {supported}）",
-    "CREDENTIAL_NOT_FOUND": "資格情報が存在しません",
-    "API_KEY_REQUIRED": "api_key を空にすることはできません。保存済みのキーを消去する場合は、PATCH で空文字列を送信してください。",
-    "TOO_MANY_CREDENTIALS": "カスタム資格情報は最大 {max} 件までです。使っていないものから削除してください。",
     "AUDIO_FILE_TOO_LARGE": "音声ファイルが {limit}MB の上限を超えています。圧縮するか、短い録音に分けてください。",
     "SPEECH_NOT_CONFIGURED": "音声機能が未設定です：バックエンドの .env に OPENROUTER_API_KEY を設定してください",
     "CANNOT_DISABLE_SELF": "現在ログインしている管理者アカウントは無効化できません",
@@ -306,7 +276,8 @@ JA: Dict[str, str] = {
     "USER_NOT_FOUND": "ユーザーが見つかりません",
     "REQUEST_BODY_TOO_LARGE": "リクエストボディが大きすぎます（{size}MB）。上限は {limit}MB です。添付ファイルを減らすか小さくして再試行してください。",
     "MODEL_KIND_STT": "音声認識",
-    "MODEL_KIND_TTS": "音声合成",    # ── 成功メッセージ（エラーではないが同じ表を使う）──
+    "MODEL_KIND_TTS": "音声合成",
+    # ── 成功メッセージ（エラーではないが同じ表を使う）──
     "SYNC_FAILED": "同期に失敗しました",
     "SYNC_DONE_NEW": "同期完了：プロバイダーから {count} 件の新しいモデルが見つかりました",
     "SYNC_DONE_UPTODATE": "同期完了：すでに最新のモデルです",

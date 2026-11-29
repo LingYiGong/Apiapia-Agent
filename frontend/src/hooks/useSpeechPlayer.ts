@@ -21,34 +21,14 @@ export interface SpeechPlayer {
   isBusy: boolean;
   /** A user-facing failure message, or null. */
   error: string | null;
-  /**
-   * Speak `text`, queueing it if something is already playing.
-   *
-   * Markdown is stripped first (see textForSpeech), and long text is synthesized
-   * and played in sentence-aligned chunks so a 2000-word answer does not hit the
-   * per-request character cap.
-   *
-   * Returns false when there was nothing to say.
-   */
+  /** Speak `text` in sentence-aligned chunks, queueing if already playing. */
   speak: (text: string) => Promise<boolean>;
   /** Stop immediately and drop anything queued. */
   stop: () => void;
   clearError: () => void;
 }
 
-/**
- * Sequentially synthesizes and plays text through the account's TTS model.
- *
- * Shared rather than written per-caller because the non-obvious parts all live
- * here: chunked synthesis, an <audio> element that has to be reused across
- * chunks, revoking object URLs on every path including failure, and tearing the
- * whole thing down on unmount so a bubble that unmounts mid-playback does not
- * leave audio running. Two copies of this is how one of them ends up leaking a
- * blob per replay.
- *
- * Used by the per-message read-aloud button and by voice mode's automatic
- * read-aloud after a reply finishes.
- */
+/** Sequentially synthesizes and plays TTS audio, reusing one <audio> element and revoking object URLs on cleanup. */
 export function useSpeechPlayer(): SpeechPlayer {
   const [state, setState] = useState<SpeechPlayerState>("idle");
   const [error, setError] = useState<string | null>(null);

@@ -1,16 +1,7 @@
 import { DEFAULT_LOCALE } from "@/i18n";
 import type { Locale, MessageKey, Translator } from "@/i18n";
 
-/**
- * 互译目标语种。
- *
- * 界面上的语种名是 nameKey 而不是字面量：语言列表里必须用母语自称，一个不懂
- * 英语的用户在英文界面里未必认得出 "Japanese"，但一定认得出「日本語」。
- *
- * promptName 则必须逐字保持中文常量 —— 它被 buildVocabTutorPrompt 拼进提示词，
- * 而提示词是数据。改成随界面语言走的话，同一份设置在不同语言下会生成不同的
- * system_prompt，进而对不上按提示词反查语种的逻辑。
- */
+/** 互译目标语种（界面显示用 nameKey，promptName 须保持中文常量以稳定匹配 system_prompt）。 */
 export interface VocabTargetLanguage {
   id: string;
   /** chat.translate.langs.<code>，值必须是该语言自己的自称 */
@@ -51,16 +42,7 @@ const ANCHORS: Record<Locale, AnchorLanguage> = {
   ja: { name: "日本語", code: "ja", isTraditional: false },
 };
 
-/**
- * 取当前界面语言作为翻译的「本端」。
- *
- * **这是「翻译为当前多语言设置的语言」的实现点。** 此前 buildVocabTutorPrompt
- * 把中文写死在两侧（"中文 ⇋ 日语"），于是无论界面是什么语言，翻译目标都是
- * 中文 —— 英文用户在英文界面里输入英文，拿回来的还是中文。
- *
- * 现在本端语言跟随界面语言：英文界面译成英文，日文界面译成日文，
- * 繁中界面译成繁中。
- */
+/** 取当前界面语言作为翻译的「本端」语言。 */
 export function anchorLanguage(locale: Locale): AnchorLanguage {
   return ANCHORS[locale] ?? ANCHORS[DEFAULT_LOCALE];
 }

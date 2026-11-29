@@ -22,7 +22,6 @@ from app.models.setting import UserSetting
 from app.schemas.chat import ChatRequest
 from app.api.v1.deps import get_current_user
 from app.services.catalog import check_user_can_use_model, has_full_model_access
-from app.services.model_credentials import resolve_user_llm_credentials
 from app.services.llm.factory import get_llm_provider, detect_provider
 from app.services.memory.retrieval import (
     retrieve_relevant_memories,
@@ -288,18 +287,7 @@ async def _generate_conversation_title(
     api_key: Optional[str] = None,
     base_url: Optional[str] = None,
 ) -> str:
-    """
-    Ask the same model for a short conversation title.
-
-    Uses the non-streaming ``complete`` path so it cannot interfere with the SSE
-    stream, and falls back silently (the truncated first message stays as title).
-
-    ``provider_name`` is passed in rather than re-derived from ``model``: the chat
-    request may name a provider explicitly, and re-detecting here could resolve a
-    different provider — which would send the caller's credential to the wrong
-    endpoint. The caller's own credential is threaded through so titling keeps
-    working on models the server itself has no key for.
-    """
+    """Generate a short conversation title via non-streaming ``complete`` (uses explicit ``provider_name``)."""
     provider = get_llm_provider(
         provider=provider_name, model=model, api_key=api_key, base_url=base_url
     )
@@ -504,18 +492,7 @@ def _has_degenerate_repetition(value: str) -> bool:
 def _repair_markdown_links(
     text: str, search_results: Optional[List[Dict[str, Any]]] = None
 ) -> str:
-    """Repair hallucinated or degenerate URLs in Markdown links.
-
-    The model is instructed to copy real URLs from the search results. Long,
-    percent-encoded URLs (Facebook video slugs are a common offender) sometimes
-    make the model fall into a repetition loop and emit a broken link such as
-    ``...%E5%B0%87%E6%96%AF%E6%96%AF%E6%96%AF...``. This function detects that
-    pattern and maps the broken URL back to the closest real search result.
-
-    Links that are not suspicious are left untouched. If a suspicious URL has no
-    plausible known replacement, only the citation label is kept so users never
-    get a dead/garbage link.
-    """
+    """Map degenerate/hallucinated Markdown link URLs back to closest real search result, or strip to label."""
     if not text or not search_results:
         return text
 
@@ -587,17 +564,7 @@ def _repair_markdown_links(
 def sanitize_llm_output(
     text: str, search_results: Optional[List[Dict[str, Any]]] = None
 ) -> str:
-    """
-    Universal LLM output sanitizer.
-    Protects markdown code blocks so programming examples containing <action>,
-    <tool>, or <call> are not stripped.
-    Handles non-user leaks across any model:
-    1. Unexecuted Agent/Tool calls (<tool...>, <func...>, <action...>, <invoke...>, [ACTION:...])
-    2. Guardrail & Content Moderation leaks (User/Response Safety, Safety Assessment, etc.)
-    3. Multi-turn role bleeding (model hallucinating next turn User:/Human:)
-    4. Internal scratchpad & reflection tags (<scratchpad>, <internal>, etc.)
-    5. Degenerate/hallucinated URLs in Markdown citations (repetition loops)
-    """
+    """Sanitize LLM output (leaked tool/scratchpad tags, role bleeding, degenerate URLs) while preserving code blocks."""
     if not text:
         return ""
 
@@ -700,14 +667,10 @@ async def chat_stream(
     selected_image_model = user_settings.image_model if user_settings else None
     selected_video_model = user_settings.video_model if user_settings else None
 
-    # 1.1 Resolve the caller's own provider credential for this model, if any.
     provider_name = (chat_req.provider or "").strip() or detect_provider(model_to_use)
-    caller_api_key, caller_base_url = await resolve_user_llm_credentials(
-        db, user_id, provider_name, model_to_use
-    )
 
-    # Validate model permission (trial users can use free models, or models for which they supplied their own key)
-    if not caller_api_key and not check_user_can_use_model(current_user, model_to_use):
+    # Validate model permission (trial users can only use free models)
+    if not check_user_can_use_model(current_user, model_to_use):
         raise ApiError(
             status_code=status.HTTP_403_FORBIDDEN,
             code="TRIAL_CHAT_MODEL_FORBIDDEN",
@@ -1175,8 +1138,6 @@ async def chat_stream(
                     mode=search_mode,
                     model=model_to_use,
                     provider=provider_name,
-                    api_key=caller_api_key,
-                    base_url=caller_base_url,
                 )
 
             # 1. Check and execute AI Image Generation if requested
@@ -1422,8 +1383,6 @@ async def chat_stream(
             provider = get_llm_provider(
                 provider=chat_req.provider,
                 model=model_to_use,
-                api_key=caller_api_key,
-                base_url=caller_base_url,
             )
 
             # 5. Stream LLM generation tokens with keep-alive heartbeat and real-time leak filter
@@ -1845,8 +1804,6 @@ async def chat_stream(
                         clean_assistant_for_title,
                         model_to_use,
                         provider_name,
-                        api_key=caller_api_key,
-                        base_url=caller_base_url,
                     )
                     if new_title:
                         persisted = new_title[:50]
@@ -1873,8 +1830,6 @@ async def chat_stream(
                     clean_assistant_for_sug,
                     model_to_use,
                     provider_name,
-                    api_key=caller_api_key,
-                    base_url=caller_base_url,
                 )
             )
 
@@ -2098,9 +2053,6 @@ async def get_followup_suggestions(
 
     model_to_use = conv.model or app_settings.DEFAULT_MODEL
     provider_name = detect_provider(model_to_use)
-    caller_api_key, caller_base_url = await resolve_user_llm_credentials(
-        db, current_user.id, provider_name, model_to_use
-    )
 
     clean_assistant = _strip_thinking_blocks(assistant_text)
     return await _generate_followup_suggestions(
@@ -2108,6 +2060,4 @@ async def get_followup_suggestions(
         clean_assistant,
         model_to_use,
         provider_name,
-        api_key=caller_api_key,
-        base_url=caller_base_url,
     )

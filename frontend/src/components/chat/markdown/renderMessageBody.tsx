@@ -63,14 +63,7 @@ export function normalizeMathDelimiters(text: string): string {
   return normalized;
 }
 
-/**
- * 自动识别并格式化模型未包裹在代码块中的学术 LaTeX 文档语法：
- * 1. \begin{algorithm} ... \end{algorithm} 自动包裹为 ```latex 代码块
- * 2. 连续的 \usepackage, \DeclareMathOperator, \documentclass 自动包裹为 ```latex 代码块
- * 3. \begin{theorem|lemma|corollary|definition} 转换为标准 Markdown 引用卡片
- * 4. \begin{proof} 转换为优雅的证明引用块
- * 5. \newtheorem 声明自动清理
- */
+/** 将未包裹的学术 LaTeX 环境（algorithm/theorem/proof 等）格式化为代码块或引用块。 */
 export function autoFormatUnfencedLatex(text: string): string {
   if (!text) return "";
 

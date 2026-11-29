@@ -145,14 +145,7 @@ function CreationMenuRow({
   );
 }
 
-/**
- * ISO 639-1 语种码 → 文案键。
- *
- * `config/personas.ts` 的 VOCAB_TARGET_LANGUAGES 还没迁到键上，`name` / `label`
- * 仍是硬编码中文，直接渲染会让英文 / 日文界面里混进「英语 (EN)」这种串。这里
- * 只保留「码 → 键」的映射，取值交给 i18n（`chat.translate.langs`，与 WordCard.tsx
- * 的 `chat.wordCard.lang<Code>` 同一套做法）。未收录的语种退回原始字符串。
- */
+/** ChatArea 组件属性 */
 interface ChatAreaProps {
   messages: Message[];
   currentModel?: string;
@@ -407,11 +400,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     setTimeout(() => setCopiedIdx(null), 2000);
   }, []);
 
-  /**
-   * 图片点击回调此前是 messages.map 里的内联箭头，**每次渲染都是新函数**。
-   * ChatMessageItem 虽然包了 memo，但收到新引用就不会跳过 —— 于是所有历史消息
-   * 跟着一起重渲染并重跑 markdown 解析。固化引用后 memo 才真正生效。
-   */
+  /** 固化图片点击回调引用，避免破坏 ChatMessageItem 的 memo。 */
   const handleImageClick = useCallback((src: string, alt?: string) => {
     setPreviewImage({ src, alt });
   }, []);

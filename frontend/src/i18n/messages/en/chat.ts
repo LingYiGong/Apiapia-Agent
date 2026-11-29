@@ -209,13 +209,9 @@ export default {
 
   errors: {
     emptyEdit: "A message can't be empty",
-    editFailed: "Could not edit the message",
-    regenerateFailed: "Could not regenerate the answer",
     regenerateNoSource: "Couldn't find the question this answer came from",
-    resendFailedTitle: "Resend failed; the thread was already trimmed",
     resendFailedDesc:
       "{reason}. Everything after that message has been deleted. Send it again or reload to see the current state.",
-    networkReason: "network error",
     memoryTogglePersistFailed: "The memory toggle couldn't be saved; it will revert after a reload",
   },
 

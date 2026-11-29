@@ -94,14 +94,7 @@ export interface MobileTabBarProps {
   className?: string;
 }
 
-/**
- * Apple HIG Standard Mobile Bottom Tab Bar
- * - 49pt content row (HIG)，引用 --tabbar-h
- * - bottom padding = raw safe-area inset only (--sab): Face ID iPhone -> 34pt, total 83pt (HIG)
- * - never add a minimum/fallback inset: MD3 / Android edge-to-edge also stretch the bar behind
- *   the system navigation bar, so any extra floor shows up as dead space on inset-less devices.
- * Naturally sits in document flow at the bottom of the container (shrink-0, no fixed overlay).
- */
+/** 移动端底部导航栏（仅加原始安全区 --sab，避免在无刘海设备上多出空白）。 */
 export const MobileTabBar: React.FC<MobileTabBarProps> = ({
   activeMobileTab = "chat",
   onSelectMobileTab,

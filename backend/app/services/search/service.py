@@ -39,17 +39,7 @@ def format_search_entry(title: str, url: str, snippet: str) -> Dict[str, str]:
 
 @dataclass(frozen=True)
 class WebSearchOutcome:
-    """The outcome of one completed search.
-
-    ``results`` is the ranked source list shared by every tier. ``answer`` is an
-    optional model-written synthesis that only Tavily produces (``include_answer``,
-    which Tavily bills separately). It is a *hint*, not a citation: it can be wrong
-    or stale, so callers must present it to the LLM as something to cross-check
-    against ``results`` rather than as ground truth.
-
-    ``provider`` names the tier that actually answered, so callers can tell a
-    Tavily answer apart from a DuckDuckGo result list that happens to be non-empty.
-    """
+    """Completed search outcome (``answer`` is a Tavily-only hint to cross-check against ``results``)."""
 
     results: List[Dict[str, str]]
     answer: Optional[str] = None

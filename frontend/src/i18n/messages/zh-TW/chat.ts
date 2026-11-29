@@ -207,13 +207,9 @@ export default {
 
   errors: {
     emptyEdit: "訊息內容不能為空",
-    editFailed: "編輯訊息失敗",
-    regenerateFailed: "重新產生失敗",
     regenerateNoSource: "未找到對應的提問記錄，無法重新產生",
-    resendFailedTitle: "重送失敗，對話已依新提問裁剪",
     resendFailedDesc:
       "{reason}。該訊息後續內容已移除，您可以重新發送或重新整理頁面。",
-    networkReason: "網路異常",
     memoryTogglePersistFailed: "記憶開關未能儲存到伺服器，重新整理後會恢復原狀態",
   },
 

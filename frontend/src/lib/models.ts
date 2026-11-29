@@ -89,16 +89,7 @@ export function isMultimodalModel(m: ModelLike): boolean {
 /** 尚未分配 rank 的模型选项（排序期间使用） */
 export type UnrankedModelOption = Omit<ModelOption, "rank">;
 
-/**
- * 「免费」等级里的置顶顺序。
- *
- * 免费档默认按画像 / 名称排序，但这个项目的主要入口是免费体验：新用户打开
- * 选择器时默认落在「免费」，应当先看到当下最好用的几个免费模型，而不是被
- * 其他免费条目占满首屏。
- *
- * 只匹配带 `:free` 的条目（以及 `openrouter/free`），同一模型的付费线路仍按
- * 原有价格档排序，不会被一起顶到前面。
- */
+/** 「免费」档置顶顺序（仅匹配 `:free` 与 `openrouter/free`，不影响付费线路排序）。 */
 const FEATURED_PIN_ORDER: readonly string[] = [
   "nvidia/nemotron-3-ultra-550b-a55b:free",
   "nvidia/nemotron-3.5-super-vl:free",

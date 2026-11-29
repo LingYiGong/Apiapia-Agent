@@ -223,13 +223,9 @@ export default {
   /** 聊天气泡里的动作失败反馈 */
   errors: {
     emptyEdit: "消息内容不能为空",
-    editFailed: "编辑消息失败",
-    regenerateFailed: "重新生成失败",
     regenerateNoSource: "未找到对应的提问记录，无法重新生成",
-    resendFailedTitle: "重发失败，对话已按新提问裁剪",
     resendFailedDesc:
       "{reason}。该消息后续内容已移除，您可以重新发送或刷新页面。",
-    networkReason: "网络异常",
     memoryTogglePersistFailed: "记忆开关未能保存到服务器，刷新后会恢复原状态",
   },
 

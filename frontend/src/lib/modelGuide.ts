@@ -13,21 +13,7 @@ export interface ModelGuide {
   priceTier: PriceTier;
 }
 
-/**
- * 把模型 id 归一化成可以跨变体匹配的形式。
- *
- * 目录里同一个模型会出现好几种写法：`anthropic/claude-sonnet-5.5`、
- * `anthropic/claude-sonnet-5.5:batch` 之类的历史快照，
- * 以及 `~anthropic/claude-sonnet-latest` 这种「永远指向最新版」的重定向别名。
- * 去掉这些后缀后，一条画像就能覆盖它们全部，分类计数也不会被变体灌水。
- *
- * 剥后缀有顺序讲究：`:batch` 会把整个尾巴截掉，所以必须**先把这类后缀剥干净，
- * 再剥 `-pro`**。反过来 `foo-pro:batch` 会因为结尾是 `:batch` 而剥不掉 `-pro`。
- *
- * 只剥 `:batch` / `:free` / `-pro` 这三种「同一个模型的投递方式」差异。
- * `-prime` / `-flashx` / `-ultraspeed` 是厂商自己分的**独立 SKU**（定价和能力
- * 都不同），刻意不归一化 —— 它们拿不到画像，也就不会被套上主线模型的说明。
- */
+/** 归一化模型 id（先剥 `:batch`/`:free` 再剥 `-pro`；保留独立 SKU 后缀不归一化）。 */
 export function normalizeModelId(id: string): string {
   let s = (id ?? "").trim().toLowerCase();
   if (s.startsWith("~")) s = s.slice(1);

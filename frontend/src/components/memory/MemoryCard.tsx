@@ -5,25 +5,7 @@ import { Clock } from "lucide-react";
 import { Panel } from "@/components/common/Panel";
 import { cn } from "@/lib/utils";
 
-/**
- * 一条长期记忆的卡片外观 —— 全应用唯一定义。
- *
- * 同一条记忆此前在两个地方各写了一遍，且**两遍都不一样**：
- *
- *   聊天页右侧「本次关联记忆」侧栏
- *     - Panel tone="muted"（灰底），正文 13px
- *     - 时间在卡片**底部**，带一条border-t 分隔线，右侧挂「已向量化」
- *
- *   /memory 记忆库列表
- *     - Panel 默认 tone（bg-card/80），正文 15px
- *     - 时间在卡片**顶部**，和「记忆 #3」标签并排，右侧挂「已编辑」
- *
- * 用户在两个界面看到的是同一份数据，却像是两种卡片 —— 这正是「记忆窗口和
- * 整体样式不统一」的主要来源。现在两处共用本组件，只通过 size / actions
- * 表达差异，元信息行（时间 + 徽章）的位置与样式由这里统一。
- *
- * 元信息统一放在**底部**，横向对齐，便于在列表里逐条比较时间。
- */
+/** 长期记忆卡片（记忆库与对话侧栏共用，元信息统一置于底部）。 */
 
 export interface MemoryCardProps {
   text: string;
@@ -45,13 +27,7 @@ export interface MemoryCardProps {
   className?: string;
 }
 
-/**
- * 正文直接跟在图标后面，同一行起排 —— 不再单独占一行。
- *
- * 此前结构是「图标 + 「记忆 #6」标签」一行，正文另起一行。标签本身没有信息量
- * （序号既不是 id 也不是时间，分页后还会随加载顺序漂移），却让每张卡片多出一行
- * 纯装饰的高度；现在图标右侧直接就是记忆正文，行数更少、扫读更快。
- */
+/** 长期记忆卡片组件 */
 export function MemoryCard({
   text,
   size = "sm",

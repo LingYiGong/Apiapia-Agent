@@ -77,16 +77,7 @@ def clean_html_text(html_content: str) -> str:
 
 
 def parse_bytes(name: str, mime_type: str, raw_bytes: bytes, data_url: str = "") -> Dict[str, Any]:
-    """
-    Parse raw document/image bytes into standard payload dict:
-    {
-        "type": "image" | "document",
-        "name": name,
-        "mime_type": mime_type,
-        "data_url": data_url,
-        "extracted_text": str
-    }
-    """
+    """Parse raw document or image bytes into a normalized attachment payload dict."""
     lower_name = name.lower()
     is_image = (
         mime_type.startswith("image/")

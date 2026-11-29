@@ -3,7 +3,6 @@ import type { Config } from "tailwindcss";
 const config: Config = {
   darkMode: ["class"],
   content: [
-    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/config/**/*.{js,ts,jsx,tsx,mdx}",
@@ -99,7 +98,6 @@ const config: Config = {
         xl: ["20px", { lineHeight: "25px", letterSpacing: "-0.45px" }],
         "2xl": ["22px", { lineHeight: "28px", letterSpacing: "-0.26px" }],
         "3xl": ["28px", { lineHeight: "34px", letterSpacing: "0.38px" }],
-        "4xl": ["34px", { lineHeight: "41px", letterSpacing: "0.4px" }],
       },
       keyframes: {
         shimmer: {

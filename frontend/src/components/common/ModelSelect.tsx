@@ -41,19 +41,7 @@ interface ModelSelectProps {
   isVocabMode?: boolean;
 }
 
-/**
- * 语言模型选择器。实现已收敛到共享的 <ModelPicker>；
- * 本文件只负责把后端目录归一化，并组装四个等级卡片。
- *
- * 三个推荐档位只列精选模型（清单见 lib/modelTiers.ts），顺序固定为：
- * 1. 免费 —— 置顶的三个免费入口
- * 2. 正常 —— 精选的日常性价比模型
- * 3. 聪明 —— 精选的旗舰模型
- * 4. 自定义 —— 不做等级筛选，搜索并浏览全部模型
- *
- * 精选清单之外的模型不会消失，只是不在前三个档位里重复展示；用户仍可在
- * 「自定义」里搜索到它们。这样档位是「推荐」而不是「目录分区」。
- */
+/** 语言模型选择器（按免费 / 正常 / 聪明 / 自定义四档筛选，底层共用 <ModelPicker>）。 */
 export const ModelSelect: React.FC<ModelSelectProps> = ({
   value,
   onChange,
@@ -117,17 +105,7 @@ export const ModelSelect: React.FC<ModelSelectProps> = ({
     });
   }, [options, t]);
 
-  /**
-   * 首次打开面板时默认停在当前模型所属的推荐档：免费模型进「免费」，精选
-   * 旗舰进「聪明」，精选日常模型进「正常」。
-   *
-   * 如果当前模型不在任何精选清单里（旧模型、快照、`:batch` 变体等），直接
-   * 落到「自定义」，否则列表里会看不到当前选中项。没有选中项（新用户）时
-   * 从「免费」开始。
-   *
-   * 词汇/翻译模式有专门的排序（见 lib/models.ts 的 isVocabMode 分支），
-   * 那里直接落到「自定义」浏览全部更合适。
-   */
+  /** 初始停在当前模型所属推荐档（不在精选清单或词汇模式时落入「自定义」）。 */
   const initialFilterKey = useMemo(() => {
     if (isVocabMode) return "custom";
     const selected = options.find((o) => o.id === value);

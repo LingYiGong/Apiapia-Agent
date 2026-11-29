@@ -1,20 +1,4 @@
-/**
- * 记忆条目的形状归一化。
- *
- * 后端返回的记忆在不同接口下字段名并不统一（记忆库列表、对话内召回、检索结果
- * 各有各的别名），此前每个消费点各自写了一条 `as any` 兜底链：
- *   - MemoryView.tsx:112-120   `(item as any).metadata?.updated_at` 等 4 层兜底
- *   - MemoryView.tsx:457-461   `item.memory || (item as any).data || ...`
- *   - MemorySidebar.tsx:138    `m.memory || m.text || JSON.stringify(m)`
- *
- * 更糟的是时间字段的优先级**互相矛盾**：
- *   - MemoryView 取 `updated_at || metadata.updated_at || created_at || ...`
- *   - MemorySidebar 取 `created_at || metadata.created_at || updated_at || ...`
- * 于是同一条被编辑过的记忆，在记忆库里显示的是「编辑时间」、在对话侧栏里显示的
- * 却是「创建时间」，且两者都标着「已编辑」。
- *
- * 现在统一在这里做一次：调用方拿到的永远是同一份形状。
- */
+/** 记忆条目的形状归一化，统一记忆库与对话侧栏的字段与时间口径。 */
 
 /** 归一化后的记忆条目。字段非空，渲染层无需再写兜底。 */
 export interface NormalizedMemory {
@@ -45,15 +29,7 @@ function pickTime(...candidates: unknown[]): string {
   return "";
 }
 
-/**
- * 归一化单条记忆。
- * `fallbackId` 用于列表里确实没有 id 的条目（例如检索结果按相似度返回裸对象）。
- *
- * 入参刻意是 `unknown`：这个函数存在的意义就是**不信任**后端返回的形状。
- * 签名若写成 `MemoryItem | Record<string, any>`，调用方（MemorySidebar 拿到的
- * 召回列表本身就是 `unknown[]`）就得先自己断言一遍 —— 等于把这份不可信原样
- * 传进来又假装它已经可信。
- */
+/** 归一化单条不可信后端记忆条目；无 id 时退回 `fallbackId`。 */
 export function normalizeMemory(
   raw: unknown,
   fallbackId = "memory",

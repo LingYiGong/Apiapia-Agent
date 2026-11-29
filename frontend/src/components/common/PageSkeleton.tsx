@@ -5,17 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Panel } from "@/components/common/Panel";
 import { cn } from "@/lib/utils";
 
-/**
- * 全应用共享的骨架屏。
- * - FullPageSkeleton：鉴权等待（`loading || !user`）与路由切换 loading.tsx 共用，
- *   按目标页面骨架还原大致布局，避免白屏 / 内容跳变。
- * - ConversationListSkeleton / MessageListSkeleton / StatCardsSkeleton /
- *   SettingsFormSkeleton / MemoryListSkeleton：各页面数据拉取中的局部骨架。
- *
- * 所有宽度都引用 globals.css 的 --sidebar-w / --sidebar-w-lg，与真实侧栏
- * 共用同一组变量。此前骨架屏把 `w-64 lg:w-72` 写死、真实侧栏写
- * `md:w-64 lg:w-72`，两处独立维护。
- */
+/** 全应用共享的骨架屏（侧栏宽度引用 --sidebar-w / --sidebar-w-lg 与真实布局对齐）。 */
 
 // ---------- 顶部导航栏骨架 ----------
 function NavbarSkeleton() {

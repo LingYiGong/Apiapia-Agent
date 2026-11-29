@@ -12,16 +12,7 @@ interface UseWakeLockOptions {
   active: boolean;
 }
 
-/**
- * 屏幕常亮生命周期 Hook。
- *
- * 行为机制：
- * 1. 静默默认开启，不向用户弹窗或提示；
- * 2. 当模型正在回复（active 为 true）时，向系统申请屏幕常亮锁（Wake Lock），防止手机息屏黑屏；
- * 3. 当回复完毕、停止生成或出错中断（active 变为 false）时，立即释放锁，完全恢复手机原本的息屏时间；
- * 4. 解决切后台场景：切换应用会导致系统自动释放锁，当用户切回前台且模型仍在生成时，自动重新锁定常亮；
- * 5. 安全静默降级：对于不支持的浏览器或低电量模式系统拒绝，静默处理，不干扰正常对话。
- */
+/** 模型生成期间（active=true）静默申请 Wake Lock 保持常亮，结束或切后台时自动释放/重锁。 */
 export function useWakeLock({ active }: UseWakeLockOptions) {
   const sentinelRef = useRef<WakeLockSentinel | null>(null);
   const isAcquiringRef = useRef(false);

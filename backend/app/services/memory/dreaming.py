@@ -1,13 +1,4 @@
-"""
-memory/dreaming.py — ChatGPT-style "Dreaming" background summarisation
-
-Every DREAM_INTERVAL messages in a conversation, a background task analyses
-recent conversation history to extract high-level patterns and long-term traits
-about the user that may not surface in a single turn's extraction.
-
-Results are written to Mem0 via the same smart extraction pipeline (dedup +
-importance scoring) used by extraction.py, so no duplicate memories are created.
-"""
+"""Background pattern synthesis & long-term trait extraction (writes via extraction.py dedup pipeline)."""
 
 import json
 import logging
@@ -59,19 +50,7 @@ def run_dreaming_task(
     messages: List[Dict[str, Any]],
     memory_model: Optional[str] = None,
 ):
-    """
-    Analyse conversation history and extract macro-level user traits.
-
-    Unlike per-turn extraction (which focuses on explicit facts stated in a
-    single turn), dreaming looks at the entire conversation arc and surfaces:
-      - Recurring themes and interests
-      - Consistent communication style or preferences
-      - Patterns that only become visible across multiple turns
-      - Long-term goals mentioned in passing across several messages
-
-    Outputs are stored via the same dedup pipeline as smart_extract_memories_task
-    to avoid creating contradictory memories.
-    """
+    """Analyse conversation history to extract macro-level user traits and store via dedup pipeline."""
     from app.services.memory.service import memory_service
     from app.services.memory.extraction import (
         _get_llm_client,
@@ -177,18 +156,7 @@ async def schedule_dreaming(
     recent_messages: List[Dict[str, Any]],
     memory_model: Optional[str] = None,
 ):
-    """
-    Schedule a dreaming task if the conversation has just crossed a DREAM_INTERVAL
-    boundary. Runs non-blocking in a thread-pool executor alongside normal extraction.
-
-    Args:
-        user_id:             Authenticated user's ID.
-        conv_id:             Current conversation ID.
-        total_message_count: Total messages in this conversation AFTER saving the
-                             current assistant turn (including it).
-        recent_messages:     Recent message dicts {"role", "content"} to analyse.
-        memory_model:        LLM model slug for extraction (e.g. "gpt-4o-mini").
-    """
+    """Schedule a non-blocking dreaming task when ``total_message_count`` crosses a DREAM_INTERVAL boundary."""
     if not should_run_dreaming(total_message_count):
         return
 

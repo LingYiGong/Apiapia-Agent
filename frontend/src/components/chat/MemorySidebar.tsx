@@ -29,14 +29,7 @@ interface MemorySidebarProps {
   onSelectMobileTab?: (tab: MobileTab) => void;
 }
 
-/**
- * 本次对话召回的长期记忆。
- *
- * 注意它与 <MemoryView>（记忆库）读的是同一批数据，但此前两处各自做了一遍
- * 归一化兜底且**时间字段优先级相反** —— 记忆库按 updated_at、这里按
- * created_at，于是同一条被编辑过的记忆在两处显示的时间不一样。现在两处
- * 都走 lib/memory 的 normalizeMemory。
- */
+/** 本次对话召回的长期记忆侧栏（与 MemoryView 共用 normalizeMemory）。 */
 export function MemorySidebar({
   memories,
   memoryEnabled,
@@ -52,15 +45,7 @@ export function MemorySidebar({
     [memories]
   );
 
-  /**
-   * 面板内容。桌面侧栏与移动端抽屉共用同一份 DOM。
-   *
-   * 抽屉不提供关闭按钮：底部抽屉的约定是「点遮罩关闭 / 下拉关闭」，右上角
-   * 再挂一个 X 与系统行为重复，且它此前还因为 Sheet 自带的 Close 按钮
-   * 被 `[&>button]:hidden` 一并隐藏，等于一个点了没反应的死按钮。
-   *
-   * bottomInset：抽屉贴底，需要让开 iOS home indicator；桌面侧栏不需要。
-   */
+  /** 面板内容（桌面侧栏与移动端抽屉共用；bottomInset 用于避让 iOS home indicator）。 */
   const renderMemoryContent = ({ bottomInset }: { bottomInset: boolean }) => (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-[var(--toolbar-h)] shrink-0 items-center gap-2 border-b border-border/40 px-3">

@@ -44,13 +44,7 @@ import {
 } from "lucide-react";
 import type { Message } from "@/types";
 
-/**
- * 单条消息气泡。
- *
- * 本文件此前 1199 行，其中 markdown 渲染、SVG 画作、AI 图片卡片、代码块、
- * 用户消息解析等约 600 行与「气泡长什么样」是两件事，已移入 ./markdown。
- * 现在这里只保留：气泡布局、编辑态、操作栏、元信息。
- */
+/** 单条消息气泡（Markdown 与富媒体渲染见 ./markdown）。 */
 
 interface ChatMessageItemProps {
   msg: Message;
@@ -157,17 +151,7 @@ function CopyButton({
   );
 }
 
-/**
- * 「朗读」按钮：把这条消息读出来。
- *
- * All of the playback machinery lives in useSpeechPlayer, shared with voice
- * mode's automatic read-aloud. This component is only the button plus its label —
- * it stays here rather than being lifted to the page so a bubble that starts
- * talking does not re-render every other bubble.
- *
- * `tooltip` differs per side of the conversation: the same "朗读" affordance on
- * a question should not claim to be reading the answer back.
- */
+/** 朗读按钮（留在此处避免播放状态变化触发整页气泡重渲染）。 */
 function SpeakButton({
   text,
   side = "bottom",

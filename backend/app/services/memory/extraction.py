@@ -237,17 +237,7 @@ def _extract_facts_with_importance(
     messages: List[Dict[str, str]],
     memory_model: str = "gpt-4o-mini"
 ) -> List[Dict[str, Any]]:
-    """
-    Use LLM to extract facts about the USER from the conversation,
-    each annotated with an importance score (1-5).
-
-    Importance scale:
-      5 = Core identity (name, occupation, city, long-term goals)
-      4 = Strong preference / habit (explicitly stated likes / dislikes)
-      3 = Useful background (skills, interests, current projects)
-      2 = Short-term state (temporary activities, one-off events)
-      1 = Noise (small talk, greetings — not worth storing)
-    """
+    """Use LLM to extract user facts with importance scores (1=noise .. 5=core identity)."""
     client, model = _get_llm_client(memory_model)
     if not client:
         return []
@@ -305,15 +295,7 @@ def _decide_dedup(
     existing_memory: str,
     memory_model: str = "gpt-4o-mini"
 ) -> Tuple[str, str]:
-    """
-    Ask LLM whether a new fact conflicts with / duplicates an existing memory.
-
-    Returns (decision, text_to_use):
-      KEEP_NEW  → replace old with new_fact
-      MERGE     → replace old with merged_text (returned in 2nd element)
-      IGNORE    → keep old, discard new_fact
-      ADD       → both are different facts; add new_fact without touching old
-    """
+    """Ask LLM to reconcile ``new_fact`` against an existing memory (returns KEEP_NEW/MERGE/IGNORE/ADD, text)."""
     client, model = _get_llm_client(memory_model)
     if not client:
         return "ADD", new_fact

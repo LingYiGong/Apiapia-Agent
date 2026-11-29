@@ -67,15 +67,7 @@ def truncate_conversation_history_by_budget(
     messages: List[Any],
     max_tokens: int = DEFAULT_MAX_HISTORY_TOKENS,
 ) -> List[Any]:
-    """
-    Select recent conversation messages backwards within a token budget rather than
-    a rigid item count. Always preserves the newest messages in chronological order.
-    Guarantees:
-    1. Input order is normalized to chronological (oldest -> newest).
-    2. Token budget iterates from newest to oldest so the most recent turns are kept.
-    3. Trailing system errors or failed messages are filtered out.
-    4. Truncated result always begins with a 'user' turn (orphaned assistant turns are dropped).
-    """
+    """Select newest messages within ``max_tokens`` in chronological order, starting on a user turn."""
     if not messages:
         return []
 

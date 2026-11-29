@@ -26,7 +26,7 @@ services:
       # Bind to 127.0.0.1 by default so the database is never exposed to the public internet
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
-      - apiapia_postgres_data:/var/lib/postgresql/data
+      - ../data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-apiapia}"]
       interval: 2s
@@ -52,9 +52,8 @@ services:
     ports:
       - "${BACKEND_HOST_PORT:-8000}:8000"
     volumes:
-      - ./backend/app:/app/app
-      - apiapia_mem0_data:/app/data/mem0
-      - apiapia_media:/app/data/media
+      - ../data/mem0:/app/data/mem0
+      - ../data/media:/app/data/media
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -84,10 +83,11 @@ services:
       INTERNAL_API_URL: ${INTERNAL_API_URL:-http://backend:8000/api}
     logging: *default-logging
 
-volumes:
-  apiapia_postgres_data:
-    driver: local
-  apiapia_mem0_data:
-    driver: local
-  apiapia_media:
-    driver: local
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: apiapia_cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    logging: *default-logging

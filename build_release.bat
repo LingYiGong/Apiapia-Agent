@@ -5,101 +5,112 @@ cd /d "%~dp0"
 rem ============================================================
 rem  Apiapia release packer (ASCII-only, JP Windows safe)
 rem  Usage: double-click or run: build_release.bat
-rem  Output: dist\apiapia-release.zip (fixed name, no version)
+rem  Output: release\apiapia.zip + release\deploy.sh
 rem  Includes real .env from project root.
-rem
-rem  VERSION HANDLING
-rem  The VERSION file at the repo root is the single source of truth for the
-rem  release version. This script reads it, injects it into the generated
-rem  .env.example, and then VERIFIES that every other file carrying a version
-rem  number agrees with it.
-rem
-rem  The verification exists because drift happened silently before: the backend
-rem  hardcoded 2.9.0 in two places while the frontend and VERSION were already on
-rem  v2.12.0, and v2.12.0's own changelog claimed the version had been "unified
-rem  across five sources" - which was not true of the backend. Nothing failed; the
-rem  only symptom was a stale version in /docs and a dead update prompt. A
-rem  release packer is the last place that can still catch this.
-rem
-rem  To cut a release: change VERSION, then update the files the error lists.
 rem ============================================================
 
-set "DIST=dist"
-set "STAGE=%DIST%\stage\apiapia-release"
-set "ZIP=%DIST%\apiapia-release.zip"
+set "OUT_DIR=%CD%\release"
+set "ZIP_NAME=apiapia.zip"
+set "STAGE_DIR=%TEMP%\apiapia_deploy_stage"
 
-echo [1/7] reading version from VERSION...
+echo ==================================================
+echo   Building Apiapia release for server deployment
+echo ==================================================
+
+echo [1/5] Checking version consistency and required files...
 call :read_version
 if errorlevel 1 goto err_version
 
-echo [2/7] verifying version consistency across the repo...
 call :chk README.md
 call :chk frontend\package.json
 call :chk frontend\public\version.json
 if defined DRIFT goto err_drift
 echo        core release sources agree on %APPVER%
 
-echo [3/7] output : %ZIP%
+if not exist docker-compose.yml (
+  echo [ERROR] docker-compose.yml not found. Run in project root.
+  goto err_exit
+)
+if not exist backend\Dockerfile (
+  echo [ERROR] backend\Dockerfile not found.
+  goto err_exit
+)
+if not exist frontend\Dockerfile (
+  echo [ERROR] frontend\Dockerfile not found.
+  goto err_exit
+)
+if not exist deploy.sh (
+  echo [ERROR] deploy.sh not found.
+  goto err_exit
+)
 
-if not exist docker-compose.yml goto err_nocompose
-if not exist backend\Dockerfile goto err_backend
-if not exist frontend\Dockerfile goto err_frontend
-goto do_clean
+if exist "%OUT_DIR%" rd /s /q "%OUT_DIR%"
+if exist "%STAGE_DIR%" rd /s /q "%STAGE_DIR%"
+mkdir "%OUT_DIR%"
 
-:err_nocompose
-echo [ERROR] docker-compose.yml not found. Run in project root.
-pause
-exit /b 1
+echo [2/5] Collecting files (skip node_modules, venv, dist, cache, local data)...
+robocopy "%CD%" "%STAGE_DIR%" /E /NFL /NDL /NJH /NJS /NP ^
+  /XD node_modules .venv venv env ENV .git .idea .vscode .claude .codex __pycache__ .pytest_cache .ruff_cache "%OUT_DIR%" "%CD%\dist" "%CD%\frontend\.next" "%CD%\frontend\out" "%CD%\frontend\build" "%CD%\frontend\dist" "%CD%\data" "%CD%\backend\data" ^
+  /XF apiapia.zip apiapia-release.zip admin.zip release.zip *.pyc *.pyo *.pyd *.log *.sqlite *.sqlite3 *.db *.db-shm *.db-wal build_release.bat deploy.sh
+if errorlevel 8 (
+  echo [ERROR] Failed to collect files.
+  goto err_cleanup
+)
 
-:err_backend
-echo [ERROR] backend\Dockerfile not found.
-pause
-exit /b 1
+del /f /q "%STAGE_DIR%\backend\.env" 2>nul
+del /f /q "%STAGE_DIR%\frontend\.env" 2>nul
+del /f /q "%STAGE_DIR%\frontend\.env.local" 2>nul
+del /f /q "%STAGE_DIR%\frontend\.env.development.local" 2>nul
+del /f /q "%STAGE_DIR%\frontend\.env.production.local" 2>nul
 
-:err_frontend
-echo [ERROR] frontend\Dockerfile not found.
-pause
-exit /b 1
+if not exist "%STAGE_DIR%\.env" (
+  echo [WARN] .env not found in project root; archive will rely on .env.example or server .env.
+)
 
-rem ------------------------------------------------------------
-rem Read the release version out of the VERSION file into %APPVER%
-rem (bare semver, leading "v" stripped). ASCII-only on purpose.
-rem
-rem "set /p" rather than "for /f": for /f keeps a trailing CR when the
-rem file has CRLF endings, and a stray CR would then be carried into
-rem every findstr comparison below - all six would report drift for a
-rem file that is in fact correct. set /p stops at the line break and
-rem drops it.
-rem
-rem Each call re-parses the subroutine body, so the plain %DRIFT% /
-rem %APPVER% expansions see what previous calls wrote. That is why
-rem delayed expansion is not needed here.
-rem ------------------------------------------------------------
+echo [3/5] Creating release\%ZIP_NAME% ...
+python -c "import os, sys, zipfile; stage, out = sys.argv[1], sys.argv[2]; zf = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), stage).replace(os.sep, '/')) for r, _, files in os.walk(stage) for f in files]; zf.close(); zf_check = zipfile.ZipFile(out, 'r'); bad = zf_check.testzip(); zf_check.close(); sys.exit(1 if bad else 0)" "%STAGE_DIR%" "%OUT_DIR%\%ZIP_NAME%"
+if errorlevel 1 (
+  echo [ERROR] Failed to create zip.
+  goto err_cleanup
+)
+
+echo [4/5] Copying deploy.sh ...
+copy /y "%CD%\deploy.sh" "%OUT_DIR%\deploy.sh" >nul
+if errorlevel 1 (
+  echo [ERROR] Failed to copy deploy.sh.
+  goto err_cleanup
+)
+
+echo [5/5] Cleaning up...
+rd /s /q "%STAGE_DIR%"
+
+echo.
+echo [SUCCESS] Release created in: %OUT_DIR%
+echo   - %ZIP_NAME%
+echo   - deploy.sh
+echo.
+echo On the server: upload both files to the deployment folder, then run: bash deploy.sh
+goto end
+
 :read_version
 set "APPVER="
 if not exist VERSION (
-    echo [ERROR] VERSION file not found at the repo root.
-    exit /b 1
+  echo [ERROR] VERSION file not found at the repo root.
+  exit /b 1
 )
 set /p APPVER=<VERSION
 if not defined APPVER (
-    echo [ERROR] VERSION file is empty.
-    exit /b 1
+  echo [ERROR] VERSION file is empty.
+  exit /b 1
 )
 if /i "%APPVER:~0,1%"=="v" set "APPVER=%APPVER:~1%"
 if not defined APPVER (
-    echo [ERROR] VERSION file holds no version number.
-    exit /b 1
+  echo [ERROR] VERSION file holds no version number.
+  exit /b 1
 )
 echo        VERSION says : v%APPVER%
 exit /b 0
 
-rem ------------------------------------------------------------
-rem :chk <file> - append the path to %DRIFT% when it does not mention
-rem the current version. Checks presence only, not validity: the
-rem failure mode worth catching is a file that was simply forgotten,
-rem which is exactly how 2.9.0 survived three releases.
-rem ------------------------------------------------------------
 :chk
 findstr /c:"%APPVER%" "%~1" >nul 2>&1
 if errorlevel 1 set "DRIFT=%DRIFT% %~1"
@@ -125,122 +136,12 @@ echo Packaging aborted so a mismatched build cannot ship.
 pause
 exit /b 1
 
-:do_clean
-echo [4/7] cleaning stage...
-if exist "%DIST%\stage" rmdir /s /q "%DIST%\stage"
-if exist "%ZIP%" del /f /q "%ZIP%"
-mkdir "%STAGE%"
+:err_cleanup
+if exist "%STAGE_DIR%" rd /s /q "%STAGE_DIR%"
+:err_exit
+pause
+exit /b 1
 
-echo [5/7] copying files...
-copy /y docker-compose.yml "%STAGE%\docker-compose.yml"
-if errorlevel 1 goto err_copy
-if exist README.md copy /y README.md "%STAGE%\README.md"
-rem The localized READMEs ship too. README.md is English (the default for
-rem open source) and README.zh-CN.md is the only one carrying the full
-rem historical changelog, so both are required for the zip to be usable.
-rem The remaining two are best-effort: a missing translation should not block
-rem a release, whereas a missing README.md would.
-for %%R in (README.zh-CN.md README.zh-TW.md README.ja.md) do if exist %%R copy /y %%R "%STAGE%\%%R"
-if exist VERSION copy /y VERSION "%STAGE%\VERSION"
-if exist .env copy /y .env "%STAGE%\.env"
-
-rem gen_env_example copies the repo's .env.example when present and falls back to
-rem a minimal generated list when it is not, so the check below is unconditional.
-call :gen_env_example
-if not exist "%STAGE%\.env.example" goto err_env
-
-robocopy backend "%STAGE%\backend" /E /NJH /NJS /NDL /NFL /XD __pycache__ .pytest_cache .venv venv env ENV .idea .vscode data /XF *.pyc *.pyo *.pyd *.log *.sqlite *.sqlite3 *.db .env .env.local
-if errorlevel 8 goto err_backend_copy
-
-robocopy frontend "%STAGE%\frontend" /E /NJH /NJS /NDL /NFL /XD node_modules .next out build dist .idea .vscode /XF *.log .env .env.local .env.development.local .env.production.local
-if errorlevel 8 goto err_frontend_copy
-
-del /f /q "%STAGE%\backend\.env" 2>nul
-del /f /q "%STAGE%\frontend\.env" 2>nul
-
-echo [6/7] zipping...
-powershell -NoProfile -NonInteractive -Command "Compress-Archive -Path '%STAGE%' -DestinationPath '%ZIP%' -Force"
-if errorlevel 1 goto err_zip
-
-rmdir /s /q "%DIST%\stage"
-
-echo [7/7] done.
-echo.
-echo Output: %CD%\%ZIP%
-for %%F in ("%ZIP%") do echo Size: %%~zF bytes
-echo.
-echo Next on server:
-echo   1. unzip the zip (.env already included)
-echo   2. docker compose up --build -d
-echo   3. open http://server-ip:3000
+:end
 echo.
 endlocal
-goto :eof
-
-:gen_env_example
-rem The repo's .env.example is the source of truth: it carries the per-variable
-rem notes that matter at deploy time (which secrets can be rotated without
-rem invalidating stored data, which knobs are user-owned rather than
-rem deployment-owned). The fallback below exists only so a repo missing that
-rem file still produces a runnable release, and it deliberately lists the
-rem essentials rather than pretending to be the full reference.
-set "ENVFILE=%STAGE%\.env.example"
-if exist .env.example (
-    copy /y .env.example "%ENVFILE%" >nul
-    exit /b 0
-)
-echo # Apiapia deploy template > "%ENVFILE%"
-echo # Usage: copy .env.example .env, then edit >> "%ENVFILE%"
-echo # NOTE: .env.example was missing from the repo; this is the >> "%ENVFILE%"
-echo #       essentials-only fallback, not the full reference. >> "%ENVFILE%"
-echo. >> "%ENVFILE%"
-echo POSTGRES_USER=postgres >> "%ENVFILE%"
-echo POSTGRES_PASSWORD=change-me-in-production >> "%ENVFILE%"
-echo POSTGRES_DB=apiapia >> "%ENVFILE%"
-echo POSTGRES_HOST=postgres >> "%ENVFILE%"
-echo POSTGRES_PORT=5432 >> "%ENVFILE%"
-echo. >> "%ENVFILE%"
-echo SECRET_KEY=change-this-to-a-super-secret-jwt-key-min-32-chars-long >> "%ENVFILE%"
-echo API_KEY_ENCRYPTION_KEY=dGhpc2lzYTMyeWVhcnNvbGRzZWNyZXRrZXkxMjM0NTY= >> "%ENVFILE%"
-echo. >> "%ENVFILE%"
-echo DEFAULT_MODEL=gpt-4o-mini >> "%ENVFILE%"
-echo DEFAULT_PROVIDER=openai >> "%ENVFILE%"
-echo. >> "%ENVFILE%"
-echo OPENAI_API_KEY= >> "%ENVFILE%"
-echo OPENAI_BASE_URL=https://api.openai.com/v1 >> "%ENVFILE%"
-echo OPENROUTER_API_KEY= >> "%ENVFILE%"
-echo OPENROUTER_BASE_URL=https://openrouter.ai/api/v1 >> "%ENVFILE%"
-echo ANTHROPIC_API_KEY= >> "%ENVFILE%"
-echo ANTHROPIC_BASE_URL=https://api.anthropic.com >> "%ENVFILE%"
-echo GEMINI_API_KEY= >> "%ENVFILE%"
-echo OLLAMA_BASE_URL= >> "%ENVFILE%"
-echo. >> "%ENVFILE%"
-echo TAVILY_API_KEY= >> "%ENVFILE%"
-echo TAVILY_SEARCH_DEPTH=advanced >> "%ENVFILE%"
-echo TAVILY_INCLUDE_ANSWER=True >> "%ENVFILE%"
-exit /b 0
-
-:err_copy
-echo [ERROR] copy root files failed.
-pause
-exit /b 1
-
-:err_env
-echo [ERROR] .env.example missing and generation failed.
-pause
-exit /b 1
-
-:err_backend_copy
-echo [ERROR] backend copy failed.
-pause
-exit /b 1
-
-:err_frontend_copy
-echo [ERROR] frontend copy failed.
-pause
-exit /b 1
-
-:err_zip
-echo [ERROR] zip failed. Check PowerShell is available.
-pause
-exit /b 1

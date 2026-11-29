@@ -10,7 +10,6 @@
 </p>
 
 <p align="center">
-  <a href="VERSION"><img src="https://img.shields.io/badge/version-v2.41.0-indigo?style=flat-square" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License"></a>
   <img src="https://img.shields.io/badge/Next.js-14%20(React%2018)-black?style=flat-square&logo=next.js" alt="Next.js">
   <img src="https://img.shields.io/badge/FastAPI-Python%203.12-009688?style=flat-square&logo=fastapi" alt="FastAPI">
@@ -54,13 +53,13 @@
 - 🎙️ **全端語音與智慧翻譯教學**：基於 OpenRouter 提供麥克風 Whisper 即時轉寫（STT）與多音色朗讀（TTS）；支援帶日語假名標註和動詞變形拆解的智能互譯。
 - 🌍 **零第三方依賴的四語國際化 (i18n)**：全自研輕量框架，前端 UI、後端錯誤、AI 提示詞骨幹、記憶抽取四層同源適配簡體中文 / 繁體中文 / English / 日本語。
 - 📱 **原生級 iOS PWA 與全端響應式**：支援 Safari 一鍵「加入主畫面」全螢幕沉浸執行，內建全套 Retina/Maskable 圖示體系與行動端 5 大獨立標籤頁。
-- 🔒 **企業級安全與隱私隔離**：伺服器端強校驗 JWT `user_id`，Fernet 對稱加密託管 API Key，記憶與外鏈上下文採用 `<untrusted_document>` 防提示詞注入。
+- 🔒 **企業級安全與隱私隔離**：伺服器端強校驗 JWT `user_id`、安全密碼雜湊，記憶與外鏈上下文採用 `<untrusted_document>` 防提示詞注入。
 
 ---
 
 ## 🚀 快速開始與一鍵部署
 
-專案已實現全面容器化。使用 Docker Compose 即可在雲端伺服器或本地機器上一鍵啟動：
+專案已實現全面容器化。使用 Docker Compose 即可在雲端伺服器或本地機器上啟動：
 
 ### 1. 配置環境變數
 
@@ -70,33 +69,34 @@
 cp .env.example .env
 ```
 
-打開 `.env` 檔案，**唯一必填項為 `POSTGRES_PASSWORD`**（設定你的資料庫密碼），其餘選項保持預設即可正常啟動：
+打開 `.env` 檔案，**唯一必填項為 `POSTGRES_PASSWORD`**（未列出的變數會自動使用 `backend/app/core/config.py` 與 `docker-compose.yml` 中的預設值）：
 
 ```env
 POSTGRES_PASSWORD=your_secure_password_here
-# 可選：填入你的 OpenRouter 或 OpenAI 金鑰以開啟全部功能
+SECRET_KEY=replace-with-a-random-secret-key
+# 可選：OpenRouter 統一憑證（對話、記憶、生圖、影片、語音）與 Tavily 搜尋
 OPENROUTER_API_KEY=
 TAVILY_API_KEY=
+# 僅 `bash deploy.sh prod` 模式必填
+CLOUDFLARE_TUNNEL_TOKEN=
 ```
 
-### 2. 一鍵啟動 Docker 叢集
+### 2. 啟動 Docker 服務與發佈部署
 
 ```bash
-# 本機開發：會自動載入 docker-compose.override.yml（熱重載 + 獨立開發資料卷）
-docker compose up --build -d
+# 本機 / 測試啟動（啟動 postgres + backend + frontend）
+docker compose up --build -d postgres backend frontend
 
-# 正式部署：明確指定檔案，不載入任何開發覆寫
-docker compose -f docker-compose.yml up --build -d
+# 正式發佈部署：
+# 1) Windows 下執行 build_release.bat 產生 release/apiapia.zip + release/deploy.sh
+# 2) 上傳到伺服器後執行：bash deploy.sh prod
 ```
 
-Compose 將按序拉起並協同三個服務：
-- `postgres`: 帶有 pgvector 擴充套件的 PostgreSQL 17 容器。
+`docker-compose.yml` 中定義了四個服務：
+- `postgres`: 帶有 `pgvector` 擴充套件的 PostgreSQL 17 容器。
 - `backend`: FastAPI 後端服務（自動完成資料表結構同步與 Mem0 初始化）。
-- `frontend`: Next.js 獨立執行容器（等待後端健康檢查通過後監聽 `3000` 連接埠）。
-
-> **部署注意**：只要沒有明確指定 `-f`，Compose 就會自動讀取同目錄下的 `docker-compose.override.yml`（本機開發層）。
-> 正式部署請務必使用 `-f docker-compose.yml`，否則會意外帶上開發用的熱重載設定與獨立的資料卷。
-> （發佈壓縮檔不會包含這個 override 檔，因此在解壓後的目錄中直接執行 `docker compose up` 仍是安全的。）
+- `frontend`: Next.js 獨立執行容器（監聽 `3000` 連接埠，本機與 `test` 模式啟動）。
+- `cloudflared`: Cloudflare Tunnel 隧道容器（`bash deploy.sh prod` 正式模式啟動，前端託管於 Cloudflare）。
 
 ### 3. 存取應用
 
@@ -171,16 +171,17 @@ uvicorn app.main:app --reload --port 8000
 | `/login` | 現代化登入與註冊，基於安全雜湊與 JWT 權杖認證，頂欄支援未登入狀態語言切換。 |
 | `/chat` | 核心對話介面。置頂排序、全網即時檢索、多模態附件上傳、SSE 串流打字機渲染及關聯記憶面板。 |
 | `/memory` | **記憶庫管理**。單列自適應清單展示、時間精確到秒、語意向量搜尋、行內編輯與 **JSON 一鍵匯出**。 |
-| `/settings` | 偏好設定。四語切換、人設風格、連續創意度滑桿、外觀主題切換及多廠商 API Key 安全託管。 |
+| `/settings` | 偏好設定。四語切換、人設風格、連續創意度滑塊、外觀主題切換及預設對話/語音模型配置。 |
 | `/usage` | **用量與成本審計看板**。統計多模型呼叫明細、Token 消耗分布，管理員支援多使用者會話審計。 |
 
 ---
 
 ## 💾 資料持久化與備份
 
-專案在 `docker-compose.yml` 中定義了兩個持久化資料卷：
-- `postgres_data`: 儲存 PostgreSQL 核心資料表與 Mem0 pgvector 向量庫。
-- `mem0_data`: 儲存 Mem0 本地歷史索引。
+`docker-compose.yml` 透過主機目錄掛載（`../data/`）持久化執行資料：
+- `../data/postgres`（`/var/lib/postgresql/data`）：PostgreSQL 核心資料表與 Mem0 `pgvector` 向量庫。
+- `../data/mem0`（`/app/data/mem0`）：Mem0 本地歷史索引與記憶整理快照。
+- `../data/media`（`/app/data/media`）：對話上傳附件與產生的媒體檔案。
 
 資料備份範例命令：
 ```bash
@@ -191,68 +192,6 @@ docker exec -t apiapia_postgres pg_dump -U postgres apiapia > backup_$(date +%Y%
 ```bash
 cat backup_xxx.sql | docker exec -i apiapia_postgres psql -U postgres -d apiapia
 ```
-
----
-
-## 📜 版本發布與更新說明 (Release Notes)
-
-### 🚀 v2.41.0 (2026-10-25)
-
-**模型目錄刷新 · 記憶整理遷移 · 四語同步**
-
-- **模型**：免費多模態旗艦由 Gemma 4 31B 切換為 NVIDIA Nemotron 3.5 Super VL；正常檔新增 GPT-6 Luna；聰明檔新增 Claude Fable 5.1；DeepSeek 更新為 `deepseek-v4.1-flash-1017`；GPT-6 Astra 更新為 `gpt-6-astra-pro`。
-- **記憶**：`consolidation_model` 預設遷移至 Nemotron 3 Ultra 550B；備援鏈路為 Nemotron 3 Ultra → Nemotron 3.5 Super VL → `openrouter/free`；移除 Gemma 4 相關重試與推薦入口。
-- **國際化**：四語字典清除 Gemma 4 殘留鍵，並為三款新模型補齊在地化選型理由。
-
----
-
-### v2.40.0 (2026-10-24)
-
-**前端視覺巡檢 · Tailwind 加固 · 四語同步**
-
-- **Tailwind**：補全掃描路徑，新增 `text-3xs` 字階，修正失效的模糊/陰影語法與滑桿拖曳縮放。
-- **對齊**：移除 KPI 卡片重複邊框，統一聊天頂欄與記憶側欄高度，修正記憶卡片間距與彈窗標題防撞。
-- **清理與 i18n**：移除重複的側欄/行動端儲存按鈕，簡化行內編輯，清理死樣式/無用匯入，並將剩餘硬編碼文案全部納入四語字典（`891` 鍵 × 4 語種）。
-
----
-
-### v2.39.0 (2026-10-23)
-
-**串流可靠性 · 即時停止生成 · 資料庫保護**
-
-- **停止生成**：中斷訊號從 Next.js 代理貫通到 FastAPI SSE，立即解除客戶端讀取阻塞並恢復輸入狀態。
-- **回覆完整性**：`done` 之後不再遺失回覆；串流中斷時保留已生成內容；背景串流計時器相互隔離。
-- **推理與持久化**：`<thinking>` 解析限定在開頭推理塊；校驗 `parent_message_id` 並截斷超長欄位。
-
----
-
-### v2.38.0 (2026-10-22)
-
-**ChatGPT 式分支 · 自訂指令 · 記憶徽章**
-
-- **分支**：訊息改為父子樹結構；重新生成會建立帶 `< 1 / 2 >` 翻頁的替代分支，不再截斷歷史。
-- **自訂指令**：支援「關於你」與「回覆風格」，持久化到 PostgreSQL 並注入每次模型呼叫。
-- **體驗**：即時記憶徽章/Toast、16ms 打字機、長文字自動折疊為附件卡片。
-
----
-
-### v2.37.0 (2026-10-22)
-
-**背景串流韌性 · LaTeX 環境 · 容器建置**
-
-- **多會話串流**：檢視與串流解耦，切換會話或新建對話時背景繼續生成，並在完成後持久化。
-- **LaTeX**：原生支援無圍欄演算法、導言區、定理/證明環境與 QED 符號；修正美元符號正則與 Windows 字型渲染。
-- **穩定性**：加固 ReAct 管線與生產容器建置。
-
----
-
-### v2.36.0 (2026-10-21)
-
-**ChatGPT 級互動升級**
-
-- **推理介面**：答案到達時推理塊自動折疊；純推理階段隱藏游標；程式碼塊在清洗時受到保護。
-- **聯網搜尋**：來源卡片顯示乾淨網域與高解析 Favicon，並支援行內引用徽章。
-- **對話流**：跨供應商 LaTeX 正規化、零廢話系統提示、標題即時推送與 3 條追問建議。
 
 ---
 

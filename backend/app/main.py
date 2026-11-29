@@ -121,7 +121,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    version=settings.APP_VERSION,
     description="Apiapia Assistant API: multi-model routing with Mem0 OSS long-term memory",
     lifespan=lifespan
 )
@@ -155,7 +154,6 @@ app.add_middleware(
 async def root():
     return {
         "name": settings.PROJECT_NAME,
-        "version": app.version,
         "status": "online",
         "mem0_version": settings.MEM0_VERSION
     }
@@ -205,7 +203,6 @@ async def health_check():
             else "duckduckgo"
         ),
         "speech": speech_status,
-        "version": app.version,
     }
 
     if not db_ok:

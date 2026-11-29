@@ -43,5 +43,5 @@ export default {
   },
 
   privacyBadge: "データセキュリティ分離 · 会話と記憶はご自身のアカウントにのみ保持されます",
-  footer: "Apiapia アシスタント · v{version}",
+  footer: "Apiapia アシスタント",
 } as const;

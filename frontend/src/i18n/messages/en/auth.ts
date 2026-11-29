@@ -43,5 +43,5 @@ export default {
   },
 
   privacyBadge: "Isolated and secure · Your conversations and memories belong to you",
-  footer: "Apiapia Assistant · v{version}",
+  footer: "Apiapia Assistant",
 } as const;

@@ -72,15 +72,10 @@ export default {
   about: {
     label: "About",
     product: "Apiapia",
-    versionLabel: "Version",
-    versionValue: "v{version}",
     archLabel: "Client stack",
     archValue: "Next.js 14 · React 18",
     engineLabel: "Memory retrieval engine",
     engineValue: "PostgreSQL · pgvector",
-    policyLabel: "Update policy",
-    policyValue: "Checked automatically",
-    checkUpdate: "Check for updates",
   },
 
   persona: {

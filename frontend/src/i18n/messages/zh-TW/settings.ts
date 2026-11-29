@@ -71,15 +71,10 @@ export default {
   about: {
     label: "關於系統",
     product: "Apiapia",
-    versionLabel: "軟體版本",
-    versionValue: "v{version}",
     archLabel: "用戶端架構",
     archValue: "Next.js 14 · React 18",
     engineLabel: "記憶檢索引擎",
     engineValue: "PostgreSQL · pgvector",
-    policyLabel: "更新策略",
-    policyValue: "自動線上驗證",
-    checkUpdate: "檢查更新",
   },
 
   persona: {

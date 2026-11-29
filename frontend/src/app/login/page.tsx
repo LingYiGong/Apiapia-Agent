@@ -4,7 +4,6 @@ import React, { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
-import { CURRENT_VERSION } from "@/lib/version";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { LanguageButton } from "@/components/common/LanguageSwitcher";
@@ -377,7 +376,7 @@ export default function LoginPage() {
 
       <footer className="relative z-10 w-full max-w-5xl py-1 sm:py-2 text-center mx-auto">
         <p className="text-xs text-muted-foreground/60">
-          {t("auth.footer", { version: CURRENT_VERSION })}
+          {t("auth.footer")}
         </p>
       </footer>
     </div>

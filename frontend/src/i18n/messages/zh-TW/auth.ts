@@ -43,5 +43,5 @@ export default {
   },
 
   privacyBadge: "資料安全隔離 · 個人對話與記憶僅歸您所有",
-  footer: "Apiapia 助理 · v{version}",
+  footer: "Apiapia 助理",
 } as const;

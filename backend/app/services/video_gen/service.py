@@ -15,8 +15,6 @@ class VideoGenerationService:
     def __init__(self):
         self.openrouter_key = settings.OPENROUTER_API_KEY
         self.openrouter_base = getattr(settings, "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
-        self.default_provider = getattr(settings, "VIDEO_GEN_PROVIDER", "auto")
-        self.default_model = getattr(settings, "VIDEO_GEN_MODEL", "")
         self.free_models = [
             m.strip() for m in getattr(settings, "FREE_VIDEO_MODELS", "").split(",") if m.strip()
         ]
@@ -31,7 +29,7 @@ class VideoGenerationService:
     def default_video_model(self) -> Optional[str]:
         """
         The default video model. If free models are declared, prefer the first available one;
-        otherwise fallback to the configured default or the first synced model.
+        otherwise fallback to the first synced model.
         """
         stored = self.load_stored_models()
         stored_ids = {m.get("id") for m in stored}
@@ -43,11 +41,7 @@ class VideoGenerationService:
                     return mid
             return self.free_models[0]
 
-        # 2. Check explicitly configured VIDEO_GEN_MODEL
-        if self.default_model:
-            return self.default_model
-
-        # 3. Fallback to first synced model if present
+        # 2. Fallback to first synced model if present
         if stored:
             return stored[0].get("id")
 

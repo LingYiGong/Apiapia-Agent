@@ -1,29 +1,9 @@
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
-from pathlib import Path
 from urllib.parse import quote
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 from typing import Optional
-
-
-def _get_default_version() -> str:
-    """Read version dynamically from repo-root or app-root VERSION file if available."""
-    search_paths = [
-        Path(__file__).resolve().parent.parent.parent.parent / "VERSION",  # repo root (local dev)
-        Path(__file__).resolve().parent.parent.parent / "VERSION",         # /app/VERSION (docker)
-        Path("/app/VERSION"),
-        Path("VERSION"),
-    ]
-    for p in search_paths:
-        try:
-            if p.is_file():
-                content = p.read_text(encoding="utf-8").strip()
-                if content:
-                    return content.lstrip("vV")
-        except Exception:
-            pass
-    return "0.0.0-dev"
 
 
 def _installed_mem0_version() -> str:
@@ -37,10 +17,6 @@ def _installed_mem0_version() -> str:
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Apiapia 助理"
     API_V1_STR: str = "/api"
-
-    #: Release version of this service, reported by GET / and the OpenAPI docs.
-    #: Dynamically read from the root VERSION file, overridable with APP_VERSION env var.
-    APP_VERSION: str = Field(default_factory=_get_default_version)
 
     # PostgreSQL Database
     POSTGRES_USER: str = "postgres"
@@ -66,12 +42,6 @@ class Settings(BaseSettings):
     )
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
-
-    # Symmetric Key for encrypting API Keys stored in DB
-    API_KEY_ENCRYPTION_KEY: str = Field(
-        default="dGhpc2lzYTMyeWVhcnNvbGRzZWNyZXRrZXkxMjM0NTY=",
-        description="Fernet 32-byte urlsafe-base64 key for encrypting stored provider keys"
-    )
 
     # Super Admin Configuration
     ADMIN_EMAIL: Optional[str] = None
@@ -126,8 +96,6 @@ class Settings(BaseSettings):
     FREE_IMAGE_MODELS: str = "inclusionai/ming-image-0.1-design"
 
     # Video Generation (OpenRouter)
-    VIDEO_GEN_PROVIDER: str = "auto"
-    VIDEO_GEN_MODEL: str = ""
     FREE_VIDEO_MODELS: str = ""
 
     # Speech defaults (OpenRouter STT + TTS)

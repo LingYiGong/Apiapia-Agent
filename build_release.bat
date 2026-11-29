@@ -17,16 +17,7 @@ echo ==================================================
 echo   Building Apiapia release for server deployment
 echo ==================================================
 
-echo [1/5] Checking version consistency and required files...
-call :read_version
-if errorlevel 1 goto err_version
-
-call :chk README.md
-call :chk frontend\package.json
-call :chk frontend\public\version.json
-if defined DRIFT goto err_drift
-echo        core release sources agree on %APPVER%
-
+echo [1/5] Checking required files...
 if not exist docker-compose.yml (
   echo [ERROR] docker-compose.yml not found. Run in project root.
   goto err_exit
@@ -91,50 +82,6 @@ echo   - deploy.sh
 echo.
 echo On the server: upload both files to the deployment folder, then run: bash deploy.sh
 goto end
-
-:read_version
-set "APPVER="
-if not exist VERSION (
-  echo [ERROR] VERSION file not found at the repo root.
-  exit /b 1
-)
-set /p APPVER=<VERSION
-if not defined APPVER (
-  echo [ERROR] VERSION file is empty.
-  exit /b 1
-)
-if /i "%APPVER:~0,1%"=="v" set "APPVER=%APPVER:~1%"
-if not defined APPVER (
-  echo [ERROR] VERSION file holds no version number.
-  exit /b 1
-)
-echo        VERSION says : v%APPVER%
-exit /b 0
-
-:chk
-findstr /c:"%APPVER%" "%~1" >nul 2>&1
-if errorlevel 1 set "DRIFT=%DRIFT% %~1"
-exit /b 0
-
-:err_version
-echo.
-pause
-exit /b 1
-
-:err_drift
-echo.
-echo [ERROR] Version drift. VERSION says v%APPVER%, but these files do not
-echo         mention it:
-for %%F in (%DRIFT%) do echo             %%F
-echo.
-echo   README.md                     badge + changelog heading
-echo   frontend\package.json         version
-echo   frontend\public\version.json  version + buildTime + changelog
-echo.
-echo Bump VERSION first, then update the release files listed above.
-echo Packaging aborted so a mismatched build cannot ship.
-pause
-exit /b 1
 
 :err_cleanup
 if exist "%STAGE_DIR%" rd /s /q "%STAGE_DIR%"

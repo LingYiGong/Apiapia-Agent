@@ -1,5 +1,5 @@
 /**
- * App-shell copy: document title, 404, error boundaries, update prompt.
+ * App-shell copy: document title, 404, error boundaries.
  *
  * `metadata.title` itself stays Chinese in app/layout.tsx — Next.js can only
  * emit metadata at build time on the server, so it cannot follow a locale the
@@ -27,18 +27,5 @@ export default {
     description:
       "An error occurred during initialisation. Try reloading; if it persists, clear this site's data and retry.",
     reload: "Reload",
-  },
-
-  update: {
-    availableTitle: "Version {version} is available",
-    currentDescription: "Version {version} is the latest release.",
-    changelog: "What's new",
-    changelogHint: "See what changed in preferences, or tap here for details",
-    later: "Remind me later",
-    updateNow: "Update now",
-    checking: "Checking for updates…",
-    /** Shown when the server sends no changelog, so the panel is never blank. */
-    noChangelog: "No changelog was published for this release.",
-    cacheWarning: "Updating clears cached assets and reloads the interface. We recommend finishing your current conversation first.",
   },
 } as const;

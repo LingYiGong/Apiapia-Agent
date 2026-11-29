@@ -73,15 +73,10 @@ export default {
   about: {
     label: "关于系统",
     product: "Apiapia",
-    versionLabel: "软件版本",
-    versionValue: "v{version}",
     archLabel: "客户端架构",
     archValue: "Next.js 14 · React 18",
     engineLabel: "记忆检索引擎",
     engineValue: "PostgreSQL · pgvector",
-    policyLabel: "更新策略",
-    policyValue: "自动在线校验",
-    checkUpdate: "检查更新",
   },
 
   /** 系统人设与采样温度 */

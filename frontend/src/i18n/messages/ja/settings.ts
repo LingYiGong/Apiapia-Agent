@@ -71,15 +71,10 @@ export default {
   about: {
     label: "このアプリについて",
     product: "Apiapia",
-    versionLabel: "バージョン",
-    versionValue: "v{version}",
     archLabel: "クライアント構成",
     archValue: "Next.js 14 · React 18",
     engineLabel: "記憶検索エンジン",
     engineValue: "PostgreSQL · pgvector",
-    policyLabel: "更新ポリシー",
-    policyValue: "自動的に確認します",
-    checkUpdate: "更新を確認",
   },
 
   persona: {

@@ -7,7 +7,6 @@ import { ViewShell } from "@/components/common/ViewShell";
 import { ModelCatalogItem, ImageModelItem, ImageModelsResponse, VideoModelItem, VideoModelsResponse, AudioModelItem, AudioModelsResponse } from "@/types";
 import { ModelSelect } from "@/components/common/ModelSelect";
 import { isFreeModel, isMultimodalModel, toChatModelOptions } from "@/lib/models";
-import { CURRENT_VERSION, triggerManualUpdateCheck } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,8 +45,8 @@ import { notifyModelSyncResult } from "@/lib/feedback";
 import { FullPageSkeleton, SettingsFormSkeleton } from "@/components/common/PageSkeleton";
 import type { MobileTab } from "@/config/navigation";
 import { useI18n } from "@/i18n";
-import type { MessageKey, TranslateValues } from "@/i18n";
-import { RefreshCw, Zap, Brain, Palette, Video, AudioLines, Sparkles, User, Sliders } from "lucide-react";
+import type { MessageKey } from "@/i18n";
+import { Zap, Brain, Palette, Video, AudioLines, Sparkles, User, Sliders } from "lucide-react";
 import { toast } from "sonner";
 
 interface InitialSettings {
@@ -126,13 +125,8 @@ const RECOMMENDED_CONSOLIDATION_MODELS: RecommendedConsolidationModel[] = [
   },
 ];
 
-/** 「关于系统」里的固定行。版本号这类运行时取值走 values 插值，不写进字典。 */
-const ABOUT_ROWS: { labelKey: MessageKey; valueKey: MessageKey; values?: TranslateValues }[] = [
-  {
-    labelKey: "settings.about.versionLabel",
-    valueKey: "settings.about.versionValue",
-    values: { version: CURRENT_VERSION },
-  },
+/** 「关于系统」里的固定行。 */
+const ABOUT_ROWS: { labelKey: MessageKey; valueKey: MessageKey }[] = [
   { labelKey: "settings.about.archLabel", valueKey: "settings.about.archValue" },
   { labelKey: "settings.about.engineLabel", valueKey: "settings.about.engineValue" },
 ];
@@ -1069,29 +1063,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div>
             <SectionLabel>{t("settings.about.label")}</SectionLabel>
             <Panel className="divide-y divide-border/40">
-              <div className="flex items-center justify-between gap-3 p-3.5 sm:p-4">
-                <div className="flex items-center gap-3">
-                  <BrandLogo size={36} className="shadow-2xs" />
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">
-                      {t("settings.about.product")}
-                    </span>
-                    <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                      {t("settings.about.versionValue", { version: CURRENT_VERSION })}
-                    </span>
-                  </div>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={triggerManualUpdateCheck}
-                  className="h-7 shrink-0 cursor-pointer gap-1.5 rounded-full border-border/50 bg-surface-3/30 px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-3 active:scale-95"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  <span>{t("settings.about.checkUpdate")}</span>
-                </Button>
+              <div className="flex items-center gap-3 p-3.5 sm:p-4">
+                <BrandLogo size={36} className="shadow-2xs" />
+                <span className="text-sm font-semibold text-foreground">
+                  {t("settings.about.product")}
+                </span>
               </div>
 
               <dl className="divide-y divide-border/40">
@@ -1101,16 +1077,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="flex items-center justify-between px-4 py-2.5 text-footnote sm:px-5"
                   >
                     <dt className="text-muted-foreground">{t(row.labelKey)}</dt>
-                    <dd className="font-medium text-foreground">{t(row.valueKey, row.values)}</dd>
+                    <dd className="font-medium text-foreground">{t(row.valueKey)}</dd>
                   </div>
                 ))}
-                <div className="flex items-center justify-between px-4 py-2.5 text-footnote sm:px-5">
-                  <dt className="text-muted-foreground">{t("settings.about.policyLabel")}</dt>
-                  <dd className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
-                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    <span>{t("settings.about.policyValue")}</span>
-                  </dd>
-                </div>
               </dl>
             </Panel>
           </div>

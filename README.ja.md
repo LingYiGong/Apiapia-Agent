@@ -10,7 +10,6 @@
 </p>
 
 <p align="center">
-  <a href="VERSION"><img src="https://img.shields.io/badge/version-v2.41.0-indigo?style=flat-square" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License"></a>
   <img src="https://img.shields.io/badge/Next.js-14%20(React%2018)-black?style=flat-square&logo=next.js" alt="Next.js">
   <img src="https://img.shields.io/badge/FastAPI-Python%203.12-009688?style=flat-square&logo=fastapi" alt="FastAPI">
@@ -54,7 +53,7 @@
 - 🎙️ **音声対話とスマート言語学習**：Whisper 音声認識（STT）、多言語音声合成（TTS）、日本語の振仮名（ルビ）表示や動詞活用分解を伴うスマート翻訳。
 - 🌍 **第三者ライブラリ依存ゼロの 4 言語国際化 (i18n)**：UI、エラー応答、プロンプト枠組み、記憶抽出の 4 層すべてで 日本語 / 简体中文 / 繁體中文 / English に対応。
 - 📱 **iOS PWA とレスポンシブ UI**：Safari から「ホーム画面に追加」するだけでスタンドアロン没入起動。ノッチ安全領域対応と 5 つの独立タブ。
-- 🔒 **企業レベルのセキュリティと隔離**：JWT による厳格な本人確認、Fernet 対称暗号化による API キー保管、`<untrusted_document>` によるプロンプトインジェクション防御。
+- 🔒 **企業レベルのセキュリティと隔離**：JWT `user_id` による厳格な本人確認、安全なパスワードハッシュ、`<untrusted_document>` によるプロンプトインジェクション防御。
 
 ---
 
@@ -70,34 +69,34 @@
 cp .env.example .env
 ```
 
-`.env` を開き、**必須項目である `POSTGRES_PASSWORD`**（データベースのパスワード）を設定します：
+`.env` を開き、**必須項目である `POSTGRES_PASSWORD`** を設定します（未記載の変数は `backend/app/core/config.py` と `docker-compose.yml` の既定値が使われます）：
 
 ```env
 POSTGRES_PASSWORD=your_secure_password_here
-# 任意：OpenRouter や Tavily などの API キー
+SECRET_KEY=replace-with-a-random-secret-key
+# 任意：OpenRouter 統合キー（対話・記憶・画像・動画・音声）および Tavily 検索
 OPENROUTER_API_KEY=
 TAVILY_API_KEY=
+# `bash deploy.sh prod` モードでのみ必須
+CLOUDFLARE_TUNNEL_TOKEN=
 ```
 
-### 2. Docker Compose での一括起動
+### 2. Docker サービスの起動とデプロイ
 
 ```bash
-# ローカル開発: docker-compose.override.yml が自動的に読み込まれます
-# (ホットリロード + 開発専用のボリューム)
-docker compose up --build -d
+# ローカル / テスト起動（postgres + backend + frontend を起動）
+docker compose up --build -d postgres backend frontend
 
-# 本番デプロイ: ファイルを明示し、開発用の上書きを読み込まない
-docker compose -f docker-compose.yml up --build -d
+# 本番リリースデプロイ：
+# 1) Windows で build_release.bat を実行し release/apiapia.zip + release/deploy.sh を生成
+# 2) サーバーへアップロード後、bash deploy.sh prod を実行
 ```
 
-Compose は 3 つのサービスを自動で連携起動します：
-- `postgres`: pgvector 拡張を組み込んだ PostgreSQL 17 コンテナ。
+`docker-compose.yml` では 4 つのサービスを定義しています：
+- `postgres`: `pgvector` 拡張を組み込んだ PostgreSQL 17 コンテナ。
 - `backend`: FastAPI Python バックエンド（DB スキーマ同期と Mem0 初期化を自動実行）。
-- `frontend`: Next.js コンテナ（バックエンドの健全性を確認後、ポート `3000` で待受）。
-
-> **デプロイ時の注意**: `-f` を明示しない限り、Compose は同じディレクトリの `docker-compose.override.yml`（ローカル開発レイヤー）を自動的に読み込みます。
-> 本番デプロイでは必ず `-f docker-compose.yml` を使用してください。指定しないと開発用のホットリロード設定と開発専用ボリュームが適用されます。
-> （リリース ZIP にはこの override ファイルは含まれないため、解凍後に `docker compose up` を実行しても安全です。）
+- `frontend`: Next.js コンテナ（ポート `3000` で待受、ローカルおよび `test` モードで起動）。
+- `cloudflared`: Cloudflare Tunnel コンテナ（`bash deploy.sh prod` モードで起動、フロントエンドは Cloudflare 上で配信）。
 
 ### 3. アプリケーションへのアクセス
 
@@ -141,13 +140,13 @@ uvicorn app.main:app --reload --port 8000
                                      ▼
                             ┌─────────────────┐
                             │     Next.js     │ (Port 3000)
-                            │ React + TS 前端 │
+                            │ React + TS フロント │
                             └────────┬────────┘
                                      │ HTTP / SSE
                                      ▼
                             ┌─────────────────┐
                             │     FastAPI     │ (Port 8000)
-                            │   Python 後端   │
+                            │ Python バックエンド │
                             └────────┬────────┘
                                      │
                    ┌─────────────────┼─────────────────┐
@@ -172,16 +171,17 @@ uvicorn app.main:app --reload --port 8000
 | `/login` | セキュアな JWT 認証。ログイン前にトップバーで言語を切り替え可能。 |
 | `/chat` | メイン対話画面。ピン留めソート、リアルタイム検索、添付ファイル解析、SSE ストリーミング。 |
 | `/memory` | **記憶ダッシュボード**。ベクトル意味検索、秒単位のタイムスタンプ、インライン編集、JSON 書き出し。 |
-| `/settings` | 4 言語切替、ペルソナ調整、創造性スライダー、テーマ切替、暗号化 API キー管理。 |
+| `/settings` | 4 言語切替、ペルソナ調整、創造性スライダー、テーマ切替、既定の対話・音声モデル設定。 |
 | `/usage` | **利用量とコスト分析**。モデル別・期間別のトークン消費分析、管理者向けのセッション監査。 |
 
 ---
 
 ## 💾 データの永続化とバックアップ
 
-`docker-compose.yml` で定義されたボリューム：
-- `postgres_data`: PostgreSQL テーブルと Mem0 pgvector コレクション。
-- `mem0_data`: Mem0 ローカル履歴インデックス。
+`docker-compose.yml` ではホストディレクトリへのバインドマウント（`../data/`）でデータを永続化しています：
+- `../data/postgres`（`/var/lib/postgresql/data`）：PostgreSQL テーブルと Mem0 `pgvector` コレクション。
+- `../data/mem0`（`/app/data/mem0`）：Mem0 ローカル履歴インデックスと整理スナップショット。
+- `../data/media`（`/app/data/media`）：アップロードされた添付ファイルと生成メディア。
 
 バックアップ例：
 ```bash
@@ -192,68 +192,6 @@ docker exec -t apiapia_postgres pg_dump -U postgres apiapia > backup_$(date +%Y%
 ```bash
 cat backup_xxx.sql | docker exec -i apiapia_postgres psql -U postgres -d apiapia
 ```
-
----
-
-## 📜 リリースノート (Release Notes)
-
-### 🚀 v2.41.0 (2026-10-25)
-
-**モデルカタログ刷新 · 記憶整理の移行 · 4 言語同期**
-
-- **モデル**: 無料マルチモーダルのフラッグシップを Gemma 4 31B から NVIDIA Nemotron 3.5 Super VL へ変更。標準枠に GPT-6 Luna、最上位枠に Claude Fable 5.1 を追加。DeepSeek は `deepseek-v4.1-flash-1017`、GPT-6 Astra は `gpt-6-astra-pro` に更新。
-- **記憶**: `consolidation_model` の既定値を Nemotron 3 Ultra 550B へ移行。フォールバックは Nemotron 3 Ultra → Nemotron 3.5 Super VL → `openrouter/free`。Gemma 4 の再試行・推奨 UI を削除。
-- **i18n**: 4 言語辞書から Gemma 4 の残存キーを削除し、3 つの新モデルにローカライズ済みの選定理由を追加。
-
----
-
-### v2.40.0 (2026-10-24)
-
-**フロントエンド視覚監査 · Tailwind 強化 · 4 言語同期**
-
-- **Tailwind**: スキャンパスを補完し、`text-3xs` を追加。無効なブラー/シャドウ構文とスライダーのドラッグ拡大を修正。
-- **整列**: KPI カードの二重ボーダーを削除し、チャットヘッダーと記憶サイドバーの高さを統一。記憶カードの余白とダイアログタイトルの重なりを修正。
-- **整理と i18n**: 重複するサイドバー/モバイル保存ボタンを削除し、インライン編集を簡素化。不要なスタイル/import を整理し、残りのハードコード文言を 4 言語辞書に統合（`891` キー × 4 言語）。
-
----
-
-### v2.39.0 (2026-10-23)
-
-**ストリーミング信頼性 · 即時停止 · データベース保護**
-
-- **生成停止**: 中断シグナルを Next.js プロキシから FastAPI SSE まで伝播し、クライアントの読み取りブロックを即時解除。入力状態も復帰。
-- **応答の整合性**: `done` 後に応答が消えない。ストリーム中断時は生成済み内容を保持。バックグラウンドのタイマーを分離。
-- **推論と永続化**: `<thinking>` の解析を先頭の推論ブロックに限定。`parent_message_id` を検証し、長すぎるカラムを切り詰め。
-
----
-
-### v2.38.0 (2026-10-22)
-
-**ChatGPT 式ブランチ · カスタム指示 · 記憶バッジ**
-
-- **ブランチ**: メッセージを親子ツリーで管理。再生成は `< 1 / 2 >` ページング付きの代替ブランチを作成し、履歴を切り捨てない。
-- **カスタム指示**: 「あなたについて」と「応答スタイル」を PostgreSQL に保存し、毎回のモデル呼び出しに注入。
-- **体験**: リアルタイム記憶バッジ/Toast、16ms タイプライター、長文の自動添付カード化。
-
----
-
-### v2.37.0 (2026-10-22)
-
-**バックグラウンドストリーミング · LaTeX 環境 · コンテナビルド**
-
-- **マルチセッション**: ビューとストリームを分離。会話を切り替えてもバックグラウンドで生成を継続し、完了後に保存。
-- **LaTeX**: フェンスなしのアルゴリズム、プリアンブル、定理/証明環境、QED 記号をネイティブ対応。ドル記号の正規表現と Windows フォント描画を修正。
-- **安定性**: ReAct パイプラインと本番コンテナビルドを強化。
-
----
-
-### v2.36.0 (2026-10-21)
-
-**ChatGPT 級のインタラクション強化**
-
-- **推論 UI**: 回答トークン到着時に推論ブロックを自動折りたたみ。純粋な推論中はカーソルを非表示。コードブロックをサニタイズ時に保護。
-- **Web 検索**: クリーンなドメインと高解像度 Favicon を表示するソースカード、インライン引用バッジ。
-- **チャットフロー**: プロバイダー間の LaTeX 正規化、不要な前置きを省くシステムプロンプト、タイトルのリアルタイム更新、3 つのフォローアップ候補。
 
 ---
 

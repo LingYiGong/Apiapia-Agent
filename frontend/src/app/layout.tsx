@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
 import { I18nProvider } from "@/i18n";
-import { UpdatePrompt } from "@/components/common/UpdatePrompt";
 import { AppResumeInit } from "@/components/common/AppResumeInit";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -67,7 +66,6 @@ export default function RootLayout({
             <AuthProvider>
               <TooltipProvider delayDuration={200} skipDelayDuration={300}>
                 <AppResumeInit />
-                <UpdatePrompt />
                 {children}
               </TooltipProvider>
               <Toaster richColors position="top-center" />

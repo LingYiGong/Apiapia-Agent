@@ -19,7 +19,6 @@ import {
 import { ModelPriceTag } from "@/components/common/ModelGuideTags";
 import { ModelTierCards } from "@/components/common/ModelTierCards";
 import type { ModelFilterGroup } from "@/components/common/modelFilterGroups";
-import { overlaySurfaceClass } from "@/components/common/surfaces";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -463,8 +462,9 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
         <SheetTrigger asChild>{trigger}</SheetTrigger>
         <SheetContent
           side="top"
+          showCloseButton={false}
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="flex h-[85dvh] max-h-[90dvh] w-full flex-col gap-0 overflow-hidden rounded-b-sheet border-b border-border/50 bg-background/95 p-0 pt-[var(--sat)] shadow-2xl backdrop-blur-2xl sm:mx-auto sm:max-w-xl [&>button]:hidden"
+          className="flex h-[85dvh] max-h-[90dvh] w-full flex-col gap-0 overflow-hidden p-0 pt-[var(--sat)] sm:mx-auto sm:max-w-xl"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t("settings.picker.title", { kind: kindLabel })}</SheetTitle>
@@ -486,7 +486,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                 setOpen(false);
               }
             }}
-            className="flex shrink-0 cursor-pointer justify-center py-2.5 active:opacity-60 focus-visible:outline-none"
+            className="flex shrink-0 cursor-pointer justify-center py-2.5 active:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-full"
           >
             <div className="h-1 w-9 rounded-full bg-foreground/20" />
           </div>
@@ -505,7 +505,6 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
         collisionPadding={12}
         onOpenAutoFocus={(e) => e.preventDefault()}
         className={cn(
-          overlaySurfaceClass,
           "flex max-h-[78dvh] flex-col p-0",
           width === "wide"
             ? "w-[calc(100vw-24px)] max-w-[560px]"

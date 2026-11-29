@@ -46,7 +46,7 @@ export function ConfirmDialog({
   const { t } = useI18n();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm rounded-2xl">
+      <DialogContent className="max-w-sm">
         <DialogHeader>
           <div className="flex items-center gap-3">
             <div

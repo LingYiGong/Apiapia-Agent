@@ -256,7 +256,7 @@ const baseMarkdownComponents: Record<string, any> = {
           target="_blank"
           rel="noopener noreferrer"
           title={href}
-          className="group/citation inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-full border border-primary/25 bg-primary/10 text-[11px] font-medium text-primary hover:bg-primary/20 hover:border-primary/50 transition-all no-underline align-baseline cursor-pointer select-none"
+          className="group/citation inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-full border border-primary/25 bg-primary/10 text-2xs font-medium text-primary hover:bg-primary/20 hover:border-primary/50 transition-all no-underline align-baseline cursor-pointer select-none"
         >
           <span className="truncate max-w-[140px]">{cleanLabel || textContent}</span>
           <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-60 group-hover/citation:opacity-100" />
@@ -454,7 +454,7 @@ function ThinkingBlock({
         </span>
         <span
           aria-hidden="true"
-          className="ml-2 text-[10px] text-muted-foreground/70 transition-transform duration-200 group-open:rotate-180"
+          className="ml-2 text-3xs text-muted-foreground/70 transition-transform duration-200 group-open:rotate-180"
         >
           ▼
         </span>

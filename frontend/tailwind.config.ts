@@ -12,9 +12,6 @@ const config: Config = {
   prefix: "",
   theme: {
     extend: {
-      screens: {
-        mdup: { raw: "(min-width: 768px) and (min-height: 600px)" },
-      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -73,6 +70,7 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
         xs: "calc(var(--radius) - 6px)",
         overlay: "22px",
+        sheet: "24px",
       },
       fontFamily: {
         sans: ["var(--font-sans)"],

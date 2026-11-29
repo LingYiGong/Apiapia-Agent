@@ -260,7 +260,7 @@ export const MobileHistoryView = ({
 
       {editingConv && (
         <Dialog open onOpenChange={(open) => !open && setEditingConv(null)}>
-          <DialogContent className="max-w-sm rounded-2xl">
+          <DialogContent className="max-w-sm">
             <DialogHeader>
               <DialogTitle className="text-base font-semibold">
                 {t("chat.history.renameTitle")}

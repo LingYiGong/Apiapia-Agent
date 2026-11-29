@@ -13,7 +13,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  overlaySurfaceClass,
   menuItemClass,
   menuSeparatorClass,
 } from "@/components/common/surfaces";
@@ -68,7 +67,6 @@ export function LanguageDropdown({
         align="end"
         sideOffset={8}
         collisionPadding={12}
-        className={overlaySurfaceClass}
       >
         <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {t("common.language.label")}

@@ -42,11 +42,13 @@ export const DesktopNavbar: React.FC<DesktopNavbarProps> = ({ className }) => {
       )}
     >
       <div className="flex min-w-0 shrink items-center gap-2 md:gap-3 lg:gap-6">
-        <Link href="/chat" className="flex shrink-0 items-center gap-2 font-bold tracking-wide">
-          <BrandLogo size={32} className="shadow-xs" />
-          <span className="max-w-[110px] truncate bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-base font-semibold text-transparent sm:max-w-none dark:from-indigo-200 dark:to-violet-400">
-            Apiapia {t("auth.brandSuffix")}
-          </span>
+        <Link href="/chat" className="flex shrink-0 items-center font-bold tracking-wide">
+          <BrandLogo
+            size={32}
+            showText
+            className="shadow-xs"
+            textClassName="max-w-[110px] text-base sm:max-w-none"
+          />
         </Link>
 
         <nav className="hidden min-w-0 shrink items-center gap-0.5 overflow-x-auto no-scrollbar md:flex lg:gap-1">

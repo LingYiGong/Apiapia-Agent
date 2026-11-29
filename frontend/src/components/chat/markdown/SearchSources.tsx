@@ -56,7 +56,7 @@ export function SearchSources({
         </span>
         <span
           aria-hidden="true"
-          className="ml-2 shrink-0 text-[10px] text-muted-foreground transition-transform duration-200 group-open:rotate-180"
+          className="ml-2 shrink-0 text-3xs text-muted-foreground transition-transform duration-200 group-open:rotate-180"
         >
           ▼
         </span>
@@ -92,7 +92,7 @@ export function SearchSources({
                 ) : (
                   <span
                     aria-hidden="true"
-                    className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary font-mono"
+                    className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-3xs font-bold text-primary font-mono"
                   >
                     {idx + 1}
                   </span>
@@ -103,11 +103,11 @@ export function SearchSources({
                 <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/50 opacity-0 transition-opacity group-hover/card:opacity-100 group-hover/card:text-primary" />
               </div>
               {item.snippet && (
-                <p className="mt-1 line-clamp-2 break-words text-[11px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                <p className="mt-1 line-clamp-2 break-words text-2xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
                   {item.snippet}
                 </p>
               )}
-              <div className="mt-1.5 flex items-center gap-1 text-[10px] font-mono text-muted-foreground/75 truncate min-w-0">
+              <div className="mt-1.5 flex items-center gap-1 text-3xs font-mono text-muted-foreground/75 truncate min-w-0">
                 <span className="truncate">{item.hostname || hostnameOf(item.url)}</span>
               </div>
             </a>
@@ -123,7 +123,7 @@ export function SearchSources({
                 e.stopPropagation();
                 setExpanded((prev) => !prev);
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface-2/80 px-3 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:bg-surface-3 hover:text-foreground hover:border-primary/40 cursor-pointer select-none"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface-2/80 px-3 py-1 text-2xs font-medium text-muted-foreground transition-all hover:bg-surface-3 hover:text-foreground hover:border-primary/40 cursor-pointer select-none"
             >
               <span>
                 {expanded

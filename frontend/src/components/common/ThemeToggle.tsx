@@ -17,7 +17,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  overlaySurfaceClass,
   menuItemClass,
   menuSeparatorClass,
 } from "@/components/common/surfaces";
@@ -30,7 +29,7 @@ const THEME_ICON: Record<Theme, LucideIcon> = {
 
 export interface ThemeToggleProps {
   className?: string;
-  variant?: "outline" | "ghost" | "apple";
+  variant?: "outline" | "ghost";
 }
 
 /** 紧凑的主题切换入口（下拉列表形态） */
@@ -55,28 +54,16 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
   // The tooltip wraps the trigger rather than sitting inside it: Radix's
   // `asChild` chain has to reach a real DOM element, and DropdownMenuTrigger
   // already forwards ref/props down to its own child.
-  const trigger =
-    variant === "apple" ? (
-      <button
-        type="button"
-        className={cn(
-          "flex h-9 w-9 items-center justify-center rounded-full border border-black/[0.08] bg-white text-foreground/80 shadow-2xs transition-all hover:bg-black/[0.04] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 dark:border-white/[0.12] dark:bg-surface-2 dark:text-foreground/90 dark:hover:bg-white/[0.16]",
-          className
-        )}
-      >
-        {icon}
-        <span className="sr-only">{t("settings.themeToggle.srApple")}</span>
-      </button>
-    ) : (
-      <Button
-        variant={variant === "ghost" ? "ghost" : "outline"}
-        size="icon"
-        className={cn(className)}
-      >
-        {icon}
-        <span className="sr-only">{t("settings.themeToggle.sr")}</span>
-      </Button>
-    );
+  const trigger = (
+    <Button
+      variant={variant === "ghost" ? "ghost" : "outline"}
+      size="icon"
+      className={cn(className)}
+    >
+      {icon}
+      <span className="sr-only">{t("settings.themeToggle.sr")}</span>
+    </Button>
+  );
 
   return (
     <DropdownMenu>
@@ -87,9 +74,8 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
         align="end"
         sideOffset={8}
         collisionPadding={12}
-        className={overlaySurfaceClass}
       >
-        <DropdownMenuLabel className="px-2 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {t("settings.themeToggle.heading")}
         </DropdownMenuLabel>
         <DropdownMenuSeparator className={menuSeparatorClass} />

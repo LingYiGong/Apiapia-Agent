@@ -34,7 +34,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  overlaySurfaceClass,
   menuItemDangerClass,
   menuItemClass,
   menuSeparatorClass,
@@ -159,7 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           "group flex items-center gap-1 rounded-xl border px-2.5 py-2 text-footnote transition-colors",
           isSelected
             ? "border-border/70 bg-card text-foreground shadow-xs dark:bg-surface-3"
-            : "border-transparent text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10",
+            : "border-transparent text-muted-foreground hover:bg-surface-3/60 hover:text-foreground",
           dragId === c.id && "opacity-50",
           dropId === c.id && dragId !== c.id && "ring-1 ring-primary"
         )}
@@ -189,8 +188,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 if (e.key === "Enter") e.currentTarget.blur();
                 if (e.key === "Escape") setRenamingId(null);
               }}
-aria-label={t("chat.history.renameTitle")}
-               className="w-full border-b border-primary/50 bg-transparent px-0 py-0.5 text-footnote text-foreground outline-none"
+              aria-label={t("chat.history.renameTitle")}
+              className="w-full border-b border-primary/50 bg-transparent px-0 py-0.5 text-footnote text-foreground outline-none"
             />
           ) : (
             <button
@@ -200,9 +199,9 @@ aria-label={t("chat.history.renameTitle")}
                 onSelect(c.id);
               }}
               aria-current={isSelected ? "true" : undefined}
-title={c.title || t("chat.history.untitled")}
-               className="flex w-full min-w-0 items-center gap-1.5 text-left leading-snug"
-             >
+              title={c.title || t("chat.history.untitled")}
+              className="flex w-full min-w-0 items-center gap-1.5 text-left leading-snug"
+            >
               {pinnedActive && <Pin className="h-3 w-3 shrink-0 text-primary" />}
               {streamingIds?.includes(c.id) && (
                 <span className="relative flex h-2 w-2 shrink-0" title={t("chat.empty.a11yGenerating")}>
@@ -275,7 +274,6 @@ title={c.title || t("chat.history.untitled")}
               sideOffset={8}
               collisionPadding={12}
               onClick={(e) => e.stopPropagation()}
-              className={overlaySurfaceClass}
             >
               <DropdownMenuItem
                 onClick={() => onTogglePin(c.id, !pinnedActive)}

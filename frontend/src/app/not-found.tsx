@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Cat } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 
 export default function NotFound() {
@@ -17,12 +18,9 @@ export default function NotFound() {
       <p className="max-w-sm text-sm text-muted-foreground">
         {t("meta.notFound.description")}
       </p>
-      <Link
-        href="/chat"
-        className="inline-flex h-10 items-center justify-center rounded-2xl bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {t("chat.history.backToChat")}
-      </Link>
+      <Button asChild className="rounded-2xl">
+        <Link href="/chat">{t("chat.history.backToChat")}</Link>
+      </Button>
     </main>
   );
 }

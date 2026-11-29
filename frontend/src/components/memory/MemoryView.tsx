@@ -691,7 +691,7 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
       >
         <DialogContent
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="max-w-[480px] w-[92vw] space-y-4 rounded-[22px] border border-border/50 bg-background/95 p-5 shadow-2xl backdrop-blur-2xl sm:p-6"
+          className="w-[92vw] max-w-[480px] space-y-4 backdrop-blur-2xl"
         >
           <DialogHeader className="space-y-1.5 text-left">
             <div className="flex items-center gap-3">

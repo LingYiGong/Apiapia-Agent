@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Check, CheckCircle2, RefreshCw, RotateCcw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip } from "@/components/common/ActionTooltip";
@@ -34,7 +34,7 @@ export function SaveStatus({
   return (
     <div className="flex shrink-0 items-center gap-2.5">
       {justSaved ? (
-        <span className="flex items-center gap-1.5 text-footnote font-medium text-emerald-600 animate-in fade-in dark:text-emerald-400">
+        <span className="flex items-center gap-1.5 text-footnote font-medium text-success animate-in fade-in">
           <Check className="h-4 w-4" />
           <span>{t("settings.saveBar.saved")}</span>
         </span>
@@ -57,7 +57,7 @@ export function SaveStatus({
         </div>
       ) : (
         <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+          <CheckCircle2 className="h-3.5 w-3.5 text-success" />
           <span>{t("settings.saveBar.clean")}</span>
         </span>
       )}
@@ -81,6 +81,13 @@ function SaveButton({
   const { dirty, saving, justSaved } = state;
   const { t } = useI18n();
   const isXs = size === "xs";
+  const [shortcutLabel, setShortcutLabel] = useState("Ctrl+S");
+
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && /mac|iphone|ipad|ipod/i.test(navigator.platform)) {
+      setShortcutLabel("⌘S");
+    }
+  }, []);
 
   return (
     <ActionTooltip label={t("settings.saveBar.tip")}>
@@ -110,7 +117,7 @@ function SaveButton({
               : t("settings.saveBar.savingLong")
             : t("settings.saveBar.save")}
         </span>
-        <kbd className="ml-0.5 hidden font-sans text-xs opacity-75 sm:inline-block">⌘S</kbd>
+        <kbd className="ml-0.5 hidden font-sans text-xs opacity-75 sm:inline-block">{shortcutLabel}</kbd>
       </Button>
     </ActionTooltip>
   );

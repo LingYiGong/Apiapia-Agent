@@ -68,13 +68,13 @@ export function ModelTierCards({
               >
                 {group.label}
               </span>
-              <span className="ml-auto font-mono text-[10px] font-semibold text-muted-foreground">
+              <span className="ml-auto font-mono text-3xs font-semibold text-muted-foreground">
                 {group.distinctCount ?? group.count}
               </span>
             </span>
 
             {group.description && (
-              <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+              <span className="mt-1 line-clamp-2 text-2xs leading-snug text-muted-foreground">
                 {group.description}
               </span>
             )}

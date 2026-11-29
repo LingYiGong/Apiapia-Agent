@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { useI18n } from "@/i18n";
 
 export default function LoginPage() {
@@ -120,7 +121,7 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex-1 flex h-full min-h-full w-full flex-col justify-between overflow-x-hidden overflow-y-auto overscroll-contain bg-surface-1 px-4 pb-4 text-foreground selection:bg-primary/20 selection:text-primary sm:px-6 sm:pb-6">
-      <header className="relative z-10 flex w-full max-w-5xl items-center justify-between mx-auto pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2 sm:pt-4 sm:pb-3 shrink-0">
+      <header className="relative z-10 flex w-full max-w-5xl items-center justify-between mx-auto pt-[max(0.75rem,var(--sat))] pb-2 sm:pt-4 sm:pb-3 shrink-0">
         <div className="flex items-center gap-2">
           <BrandLogo size={28} className="shadow-xs" />
           <span className="text-sm font-medium text-foreground/85">
@@ -130,12 +131,12 @@ export default function LoginPage() {
 
         <div className="flex items-center gap-2">
           <LanguageButton />
-          <ThemeToggle variant="apple" />
+          <ThemeToggle />
         </div>
       </header>
 
       <main className="relative z-10 flex-1 w-full flex items-center justify-center py-4 sm:py-8 my-auto shrink-0">
-        <div className="relative w-full max-w-[390px] sm:max-w-[420px] rounded-[26px] sm:rounded-[28px] border border-border/60 bg-card/80 p-5 shadow-[0_16px_40px_rgba(0,0,0,0.05)] backdrop-blur-2xl sm:p-7 dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] transition-all">
+        <div className="relative w-full max-w-[390px] sm:max-w-[420px] rounded-overlay border border-border/60 bg-card/80 p-5 shadow-[0_16px_40px_rgba(0,0,0,0.05)] backdrop-blur-2xl sm:p-7 dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] transition-all">
           <div className="flex flex-col items-center text-center mb-4 sm:mb-5">
             <BrandLogo size={64} className="mb-2.5 drop-shadow-md transition-transform hover:scale-105" />
             <h1 className="text-2xl sm:text-3xl font-semibold text-foreground">
@@ -146,30 +147,17 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <div className="mb-4 sm:mb-5 flex rounded-full bg-surface-3/60 p-1 relative">
-            <button
-              type="button"
-              onClick={() => handleTabChange(false)}
-              className={`flex-1 rounded-full py-1.5 text-footnote font-medium transition-all duration-200 ${
-                !isRegister
-                  ? "bg-card text-foreground shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t("auth.tabLogin")}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTabChange(true)}
-              className={`flex-1 rounded-full py-1.5 text-footnote font-medium transition-all duration-200 ${
-                isRegister
-                  ? "bg-card text-foreground shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t("auth.tabRegister")}
-            </button>
-          </div>
+          <SegmentedControl
+            value={isRegister ? "register" : "login"}
+            onValueChange={(v) => handleTabChange(v === "register")}
+            ariaLabel={isRegister ? t("auth.tabRegister") : t("auth.tabLogin")}
+            options={[
+              { value: "login", label: t("auth.tabLogin") },
+              { value: "register", label: t("auth.tabRegister") },
+            ]}
+            listClassName="mb-4 sm:mb-5 flex h-auto w-full rounded-full p-1"
+            className="h-auto flex-1 rounded-full py-1.5 text-footnote"
+          />
 
           {error && (
             <Alert
@@ -191,7 +179,7 @@ export default function LoginPage() {
               >
                 {isRegister ? t("auth.field.username") : t("auth.field.account")}
               </label>
-              <div className="group relative flex h-11 sm:h-12 items-center rounded-2xl border border-border/60 bg-surface-3/40 px-3 transition-all duration-200 focus-within:border-primary/80 focus-within:ring-4 focus-within:ring-primary/15 dark:bg-surface-3/30">
+              <div className="group relative flex h-11 sm:h-12 items-center rounded-2xl border border-border/60 bg-surface-3/40 px-3 transition-all duration-200 focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-ring/30 dark:bg-surface-3/30">
                 <UserIcon className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-colors group-focus-within:text-primary mr-2.5" />
                 <input
                   id="account-input"
@@ -233,7 +221,7 @@ export default function LoginPage() {
                 >
                   {t("auth.field.email")}
                 </label>
-                <div className="group relative flex h-11 sm:h-12 items-center rounded-2xl border border-border/60 bg-surface-3/40 px-3 transition-all duration-200 focus-within:border-primary/80 focus-within:ring-4 focus-within:ring-primary/15 dark:bg-surface-3/30">
+                <div className="group relative flex h-11 sm:h-12 items-center rounded-2xl border border-border/60 bg-surface-3/40 px-3 transition-all duration-200 focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-ring/30 dark:bg-surface-3/30">
                   <Mail className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-colors group-focus-within:text-primary mr-2.5" />
                   <input
                     id="email-input"
@@ -270,7 +258,7 @@ export default function LoginPage() {
               >
                 {isRegister ? t("auth.field.setPassword") : t("auth.field.password")}
               </label>
-              <div className="group relative flex h-11 sm:h-12 items-center rounded-2xl border border-border/60 bg-surface-3/40 px-3 transition-all duration-200 focus-within:border-primary/80 focus-within:ring-4 focus-within:ring-primary/15 dark:bg-surface-3/30">
+              <div className="group relative flex h-11 sm:h-12 items-center rounded-2xl border border-border/60 bg-surface-3/40 px-3 transition-all duration-200 focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-ring/30 dark:bg-surface-3/30">
                 <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-colors group-focus-within:text-primary mr-2.5" />
                 <input
                   id="password-input"
@@ -313,7 +301,7 @@ export default function LoginPage() {
                 >
                   {t("auth.field.confirmPassword")}
                 </label>
-                <div className="group relative flex h-11 sm:h-12 items-center rounded-2xl border border-border/60 bg-surface-3/40 px-3 transition-all duration-200 focus-within:border-primary/80 focus-within:ring-4 focus-within:ring-primary/15 dark:bg-surface-3/30">
+                <div className="group relative flex h-11 sm:h-12 items-center rounded-2xl border border-border/60 bg-surface-3/40 px-3 transition-all duration-200 focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-ring/30 dark:bg-surface-3/30">
                   <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-colors group-focus-within:text-primary mr-2.5" />
                   <input
                     id="confirm-password-input"

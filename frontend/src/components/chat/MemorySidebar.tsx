@@ -158,12 +158,10 @@ export function MemorySidebar({
       <Sheet open={isOpen} onOpenChange={(open) => !open && onClose?.()}>
         <SheetContent
           side="bottom"
-          className="flex h-[78vh] max-h-[85vh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-border/50 bg-background/95 p-0 shadow-2xl backdrop-blur-2xl sm:mx-auto sm:max-w-xl [&>button]:hidden"
+          showCloseButton={false}
+          showHandle
+          className="flex h-[78dvh] max-h-[85dvh] w-full flex-col overflow-hidden p-0 sm:mx-auto sm:max-w-xl"
         >
-          <div className="flex shrink-0 justify-center pb-0.5 pt-2.5">
-            <div className="h-1 w-9 rounded-full bg-foreground/20" />
-          </div>
-
           <SheetHeader className="sr-only">
             <SheetTitle>{t("chat.recall.sheetTitle")}</SheetTitle>
             <SheetDescription>{t("chat.recall.sheetDesc")}</SheetDescription>

@@ -14,7 +14,6 @@ import {
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
-  overlaySurfaceClass,
   menuItemDangerClass,
   menuItemClass,
   menuSeparatorClass,
@@ -225,7 +224,7 @@ export const SwipeableConversationCard = ({
           setActiveOpenId(null);
         }}
         className={cn(
-          "absolute inset-y-0 right-0 z-0 flex cursor-pointer flex-col items-center justify-center rounded-r-2xl bg-red-500 text-white transition-opacity duration-150 active:brightness-95 dark:bg-red-600",
+          "absolute inset-y-0 right-0 z-0 flex cursor-pointer flex-col items-center justify-center rounded-r-2xl bg-destructive text-destructive-foreground transition-opacity duration-150 active:brightness-95",
           offset < 0 ? "opacity-100" : "pointer-events-none opacity-0"
         )}
       >
@@ -322,7 +321,6 @@ export const SwipeableConversationCard = ({
               align="end"
               sideOffset={8}
               collisionPadding={12}
-              className={overlaySurfaceClass}
             >
               {c.is_pinned && onMoveUp && (
                 <DropdownMenuItem

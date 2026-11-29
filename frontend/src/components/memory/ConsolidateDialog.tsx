@@ -710,10 +710,10 @@ export function ConsolidateDialog({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side="bottom"
-          className="flex h-[88dvh] max-h-[92dvh] w-full flex-col gap-2.5 overflow-hidden rounded-t-[26px] border-t border-border/70 bg-card dark:bg-surface-2 p-4 pt-2 pb-[max(0.75rem,var(--sab))] shadow-2xl backdrop-blur-2xl"
+          showCloseButton={false}
+          showHandle
+          className="flex h-[88dvh] max-h-[92dvh] w-full flex-col gap-2.5 overflow-hidden p-4 pt-0 pb-[max(0.75rem,var(--sab))]"
         >
-          {/* 移动端 iOS 风格顶部下拉指示手柄 */}
-          <div className="w-10 h-1 rounded-full bg-muted-foreground/25 mx-auto mb-1 shrink-0" />
           {dialogInner}
         </SheetContent>
       </Sheet>
@@ -722,7 +722,7 @@ export function ConsolidateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[640px] w-[94vw] max-h-[85vh] flex flex-col rounded-[22px] border border-border/50 bg-card dark:bg-surface-2 p-6 shadow-2xl backdrop-blur-2xl overflow-hidden gap-4">
+      <DialogContent className="flex max-h-[85dvh] w-[94vw] max-w-[640px] flex-col gap-4 overflow-hidden backdrop-blur-2xl">
         {dialogInner}
       </DialogContent>
     </Dialog>

@@ -40,7 +40,6 @@ import type { Conversation } from "@/types";
 
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import {
-  overlaySurfaceClass,
   menuItemDangerClass,
   menuItemClass,
   menuSeparatorClass,
@@ -162,7 +161,6 @@ export const MobileChatHeader: React.FC<MobileChatHeaderProps> = ({
                   align="end"
                   sideOffset={8}
                   collisionPadding={12}
-                  className={overlaySurfaceClass}
                 >
                   {onTogglePin && (
                     <DropdownMenuItem
@@ -235,7 +233,7 @@ export const MobileChatHeader: React.FC<MobileChatHeaderProps> = ({
       {/* 移动端重命名弹窗 */}
       {isRenaming && (
         <Dialog open onOpenChange={(open) => !open && setIsRenaming(false)}>
-          <DialogContent className="max-w-sm rounded-2xl">
+          <DialogContent className="max-w-sm">
             <DialogHeader>
               <DialogTitle className="text-base font-semibold">
                 {t("chat.history.renameTitle")}
@@ -457,7 +455,7 @@ export const DesktopChatHeader: React.FC<DesktopChatHeaderProps> = ({
       {/* 重命名弹窗 */}
       {isRenaming && (
         <Dialog open onOpenChange={(open) => !open && setIsRenaming(false)}>
-          <DialogContent className="max-w-sm rounded-2xl">
+          <DialogContent className="max-w-sm">
             <DialogHeader>
               <DialogTitle className="text-base font-semibold">
                 {t("chat.history.renameTitle")}

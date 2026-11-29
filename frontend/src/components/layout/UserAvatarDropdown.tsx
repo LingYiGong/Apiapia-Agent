@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { overlaySurfaceClass } from "@/components/common/surfaces";
+import { menuItemDangerClass } from "@/components/common/surfaces";
 import { cn } from "@/lib/utils";
 
 /** 用户头像菜单（desktop 用 <Link>，mobile 切换 SPA 页签）。 */
@@ -58,7 +58,10 @@ export const UserAvatarMenu: React.FC<UserAvatarMenuProps> = ({
     <button
       type="button"
       aria-label={t("common.account.menu", { username: user.username })}
-      className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-muted/60 p-1 pr-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:gap-2 sm:pr-2.5"
+      className={cn(
+        "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-muted/60 p-1 pr-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2 sm:pr-2.5",
+        className
+      )}
     >
       <UserAvatar username={user.username} className="h-6 w-6" textClassName="text-2xs" />
       <span className="max-w-[80px] truncate font-medium sm:max-w-[120px]">
@@ -70,7 +73,10 @@ export const UserAvatarMenu: React.FC<UserAvatarMenuProps> = ({
     <button
       type="button"
       aria-label={t("common.account.menu", { username: user.username })}
-      className="flex h-9 w-9 shrink-0 cursor-pointer select-none items-center justify-center rounded-full border border-border/70 bg-muted/40 shadow-2xs transition-all hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-95"
+      className={cn(
+        "flex h-9 w-9 shrink-0 cursor-pointer select-none items-center justify-center rounded-full border border-border/70 bg-muted/40 shadow-2xs transition-all hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95",
+        className
+      )}
     >
       <UserAvatar username={user.username} className="h-7 w-7" textClassName="text-2xs" />
     </button>
@@ -84,7 +90,7 @@ export const UserAvatarMenu: React.FC<UserAvatarMenuProps> = ({
         align="end"
         sideOffset={8}
         collisionPadding={12}
-        className={cn(overlaySurfaceClass, "w-[270px]")}
+        className="w-[270px]"
       >
         <div className="flex items-center gap-3 p-2 pb-2.5">
           <UserAvatar
@@ -110,7 +116,7 @@ export const UserAvatarMenu: React.FC<UserAvatarMenuProps> = ({
           </div>
         </div>
 
-        <DropdownMenuSeparator className="mx-1 my-1 opacity-60" />
+        <DropdownMenuSeparator />
 
         {!isDesktop && (
           <>
@@ -122,7 +128,7 @@ export const UserAvatarMenu: React.FC<UserAvatarMenuProps> = ({
               </div>
               <ThemeSegments size="sm" />
             </div>
-            <DropdownMenuSeparator className="mx-1 my-1 opacity-60" />
+            <DropdownMenuSeparator />
           </>
         )}
 
@@ -186,11 +192,11 @@ export const UserAvatarMenu: React.FC<UserAvatarMenuProps> = ({
           })}
         </div>
 
-        <DropdownMenuSeparator className="mx-1 my-1 opacity-60" />
+        <DropdownMenuSeparator />
 
         <DropdownMenuItem
           onClick={logout}
-          className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-footnote font-medium text-destructive transition-all hover:bg-destructive/10 focus:bg-destructive/10 active:scale-[0.98] dark:text-destructive"
+          className={cn(menuItemDangerClass, "w-full")}
         >
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
             <LogOut className="h-3.5 w-3.5" />

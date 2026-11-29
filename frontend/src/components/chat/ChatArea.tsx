@@ -60,7 +60,6 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
-import { overlaySurfaceClass } from "@/components/common/surfaces";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { EmptyState } from "@/components/common/EmptyState";
 import { DEFAULT_PROMPT_COMMANDS, PromptCommand } from "@/config/promptCommands";
@@ -808,7 +807,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             galleryInputRef.current?.click();
             closeCreationSheet();
           }}
-          className="flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl border border-border/50 bg-surface-3/50 hover:bg-surface-3 focus:bg-surface-3 focus:outline-none transition-all active:scale-95 group text-center cursor-pointer select-none"
+          className="flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl border border-border/50 bg-surface-3/50 hover:bg-surface-3 focus:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all active:scale-95 group text-center cursor-pointer select-none"
         >
           <div className="h-10 w-10 rounded-2xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-xs">
             <ImageIcon className="h-5 w-5" />
@@ -824,7 +823,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             cameraInputRef.current?.click();
             closeCreationSheet();
           }}
-          className="flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl border border-border/50 bg-surface-3/50 hover:bg-surface-3 focus:bg-surface-3 focus:outline-none transition-all active:scale-95 group text-center cursor-pointer select-none"
+          className="flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl border border-border/50 bg-surface-3/50 hover:bg-surface-3 focus:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all active:scale-95 group text-center cursor-pointer select-none"
         >
           <div className="h-10 w-10 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-xs">
             <Camera className="h-5 w-5" />
@@ -840,7 +839,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             fileInputRef.current?.click();
             closeCreationSheet();
           }}
-          className="flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl border border-border/50 bg-surface-3/50 hover:bg-surface-3 focus:bg-surface-3 focus:outline-none transition-all active:scale-95 group text-center cursor-pointer select-none"
+          className="flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl border border-border/50 bg-surface-3/50 hover:bg-surface-3 focus:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all active:scale-95 group text-center cursor-pointer select-none"
         >
           <div className="h-10 w-10 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-xs">
             <FileText className="h-5 w-5" />
@@ -1192,7 +1191,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                           : t("chat.message.toolSearch")}
                       </span>
                       {streamStartedAt && (
-                        <span className="shrink-0 whitespace-nowrap flex items-center gap-1 font-mono text-[11px] sm:text-xs opacity-75 tabular-nums">
+                        <span className="shrink-0 whitespace-nowrap flex items-center gap-1 font-mono text-2xs sm:text-xs opacity-75 tabular-nums">
                           <span className="opacity-40 select-none">·</span>
                           <ElapsedSeconds startedAt={streamStartedAt} />
                         </span>
@@ -1203,7 +1202,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                       <Sparkles className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
                       <span className="truncate min-w-0 font-medium">{t("chat.message.thinkingLive")}</span>
                       {streamStartedAt && (
-                        <span className="shrink-0 whitespace-nowrap flex items-center gap-1 font-mono text-[11px] sm:text-xs opacity-75 tabular-nums">
+                        <span className="shrink-0 whitespace-nowrap flex items-center gap-1 font-mono text-2xs sm:text-xs opacity-75 tabular-nums">
                           <span className="opacity-40 select-none">·</span>
                           <ElapsedSeconds startedAt={streamStartedAt} />
                         </span>
@@ -1288,7 +1287,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             }
           }}
           ref={composerContainerRef}
-          className="max-w-3xl mx-auto rounded-[28px] border border-border/70 dark:border-border/50 bg-background/90 dark:bg-surface-2/90 backdrop-blur-xl p-2 shadow-[0_2px_12px_rgba(0,0,0,0.06)] dark:shadow-[0_2px_16px_rgba(0,0,0,0.35)] focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-all flex flex-col"
+          className="max-w-3xl mx-auto rounded-overlay border border-border/70 dark:border-border/50 bg-background/90 dark:bg-surface-2/90 backdrop-blur-xl p-2 shadow-[0_2px_12px_rgba(0,0,0,0.06)] dark:shadow-[0_2px_16px_rgba(0,0,0,0.35)] focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-all flex flex-col"
         >
           {showCommandsMenu && filteredCommands.length > 0 && (
             <div className="mx-1 mb-2 rounded-xl border border-border/80 bg-background/95 backdrop-blur-xl shadow-xl overflow-hidden p-1 z-30 animate-in fade-in slide-in-from-bottom-2 duration-150">
@@ -1555,12 +1554,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 <SheetTrigger asChild>{creationTrigger}</SheetTrigger>
                 <SheetContent
                   side="bottom"
-                  className="flex max-h-[82dvh] w-full flex-col gap-0 overflow-hidden rounded-t-sheet border-t border-border/50 bg-background/95 p-0 shadow-2xl backdrop-blur-2xl sm:mx-auto sm:max-w-xl [&>button]:hidden"
+                  showCloseButton={false}
+                  showHandle
+                  className="flex max-h-[82dvh] w-full flex-col gap-0 overflow-hidden p-0 sm:mx-auto sm:max-w-xl"
                 >
-                  <div className="flex shrink-0 justify-center pb-1 pt-2.5">
-                    <div className="h-1 w-9 rounded-full bg-foreground/20" />
-                  </div>
-
                   <SheetHeader className="sr-only">
                     <SheetTitle>{t("chat.creation.sectionTitle")}</SheetTitle>
                     <SheetDescription>{t("chat.creation.sheetDesc")}</SheetDescription>
@@ -1580,10 +1577,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   sideOffset={12}
                   collisionPadding={12}
                   style={composerWidth ? { width: `${composerWidth}px`, maxWidth: "calc(100vw - 24px)" } : undefined}
-                  className={cn(
-                    overlaySurfaceClass,
-                    "rounded-[26px] p-2.5 sm:p-3 shadow-[0_24px_60px_rgba(0,0,0,0.25)] dark:shadow-[0_28px_70px_rgba(0,0,0,0.65)]"
-                  )}
+                  className="rounded-[26px] p-2.5 sm:p-3 shadow-[0_24px_60px_rgba(0,0,0,0.25)] dark:shadow-[0_28px_70px_rgba(0,0,0,0.65)]"
                 >
                   {renderCreationPanel(true)}
                 </DropdownMenuContent>

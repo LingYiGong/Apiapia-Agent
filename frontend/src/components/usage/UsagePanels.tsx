@@ -53,7 +53,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  overlaySurfaceClass,
   menuItemClass,
   menuSeparatorClass,
 } from "@/components/common/surfaces";
@@ -479,7 +478,6 @@ function UserRowMenu({ user, isMe, actions }: { user: AdminUserUsageItem; isMe: 
         align="end"
         sideOffset={8}
         collisionPadding={12}
-        className={overlaySurfaceClass}
       >
         {!user.is_superuser && (
           <>
@@ -498,7 +496,7 @@ function UserRowMenu({ user, isMe, actions }: { user: AdminUserUsageItem; isMe: 
           className={cn(
             menuItemClass,
             user.is_active
-              ? "text-destructive hover:bg-destructive/10 focus:bg-destructive/10 data-[highlighted]:bg-destructive/10 dark:text-destructive"
+              ? "text-destructive hover:bg-destructive/10 focus:bg-destructive/10 data-[highlighted]:bg-destructive/10"
               : "text-emerald-600 hover:bg-emerald-500/10 focus:bg-emerald-500/10 data-[highlighted]:bg-emerald-500/10 dark:text-emerald-400"
           )}
         >
@@ -817,7 +815,7 @@ export function AuditDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[85vh] max-w-4xl flex-col gap-0 overflow-hidden rounded-[22px] border border-border/50 bg-card/95 p-0 shadow-2xl backdrop-blur-2xl">
+      <DialogContent className="flex max-h-[85dvh] max-w-4xl flex-col gap-0 overflow-hidden bg-card/95 p-0 backdrop-blur-2xl">
         <DialogHeader className="flex-row items-center justify-between space-y-0 border-b border-border/40 bg-surface-3/30 px-6 py-4 text-left">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -873,7 +871,7 @@ export function AuditDialog({
           </div>
         </div>
 
-        <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-6 overscroll-contain">
+        <div className="max-h-[60dvh] flex-1 space-y-3 overflow-y-auto p-6 overscroll-contain">
           {loading ? (
             <div className="space-y-2 py-16 text-center">
               <RefreshCw className="mx-auto h-6 w-6 animate-spin text-primary" />
@@ -972,7 +970,7 @@ export function InspectMessagesDialog({
   const { t, fmt } = useI18n();
   return (
     <Dialog open={!!data} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col gap-0 overflow-hidden rounded-[22px] border border-border/50 bg-card/95 p-0 shadow-2xl backdrop-blur-2xl">
+      <DialogContent className="flex max-h-[85dvh] max-w-3xl flex-col gap-0 overflow-hidden bg-card/95 p-0 backdrop-blur-2xl">
         {data && (
           <>
             <DialogHeader className="flex-row items-center justify-between space-y-0 border-b border-border/40 bg-surface-3/30 px-6 py-4 text-left">
@@ -999,7 +997,7 @@ export function InspectMessagesDialog({
               </div>
             </DialogHeader>
 
-            <div className="max-h-[60vh] flex-1 space-y-4 overflow-y-auto bg-background/50 p-6 overscroll-contain">
+            <div className="max-h-[60dvh] flex-1 space-y-4 overflow-y-auto bg-background/50 p-6 overscroll-contain">
               {data.messages.length === 0 ? (
                 <div className="py-16 text-center text-xs text-muted-foreground">
                   {t("usage.audit.inspectEmpty")}

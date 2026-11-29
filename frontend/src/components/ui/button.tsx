@@ -20,9 +20,9 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
       },
       size: {
-        default: "h-11 px-4 py-2 mdup:h-9",
-        sm: "h-11 rounded-md px-3 text-xs mdup:h-8",
-        icon: "h-11 w-11 mdup:h-9 mdup:w-9",
+        default: "h-11 px-4 py-2 md:h-9",
+        sm: "h-11 rounded-md px-3 text-xs md:h-8",
+        icon: "h-11 w-11 md:h-9 md:w-9",
       },
     },
     defaultVariants: {

@@ -95,7 +95,7 @@ function BranchNavigator({
       >
         <ChevronLeft className="h-3.5 w-3.5" />
       </button>
-      <span className="px-1 text-[11px] font-medium tracking-tight text-foreground/80">
+      <span className="px-1 text-2xs font-medium tracking-tight text-foreground/80">
         {current}/{total}
       </span>
       <button
@@ -135,8 +135,8 @@ function CopyButton({
       >
         {isCopied ? (
           <>
-            <Check className="h-4 w-4 text-emerald-500" />
-            <span className="text-xs font-medium text-emerald-500">
+            <Check className="h-4 w-4 text-success" />
+            <span className="text-xs font-medium text-success">
               {t("chat.message.copied")}
             </span>
           </>
@@ -407,8 +407,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             "min-w-0 max-w-full break-words [overflow-wrap:anywhere]",
             isUser
               ? editing
-                ? "w-full rounded-[24px] border border-primary/40 bg-surface-1 px-4 py-3 text-subhead leading-relaxed text-foreground shadow-sm ring-2 ring-primary/15 dark:bg-surface-3"
-                : "rounded-[24px] bg-[#f4f4f4] px-5 py-3 text-subhead leading-relaxed text-foreground shadow-2xs dark:bg-surface-3"
+                ? "w-full rounded-3xl border border-primary/40 bg-surface-1 px-4 py-3 text-subhead leading-relaxed text-foreground shadow-sm ring-2 ring-primary/15 dark:bg-surface-3"
+                : "rounded-3xl bg-surface-3 px-5 py-3 text-subhead leading-relaxed text-foreground shadow-2xs"
               : isErrorMsg
               ? "w-full rounded-2xl border border-destructive/30 bg-destructive/5 p-3.5 shadow-sm"
               : "w-full py-0.5 text-foreground leading-[1.75]"
@@ -481,8 +481,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                           </span>
                         </div>
                         {tool.state === "result" && tool.result && (
-                          <div className="mt-1.5 max-h-48 overflow-y-auto rounded-md bg-surface-2/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground break-words select-text border border-border/30">
-                            <pre className="whitespace-pre-wrap font-mono text-[11px]">
+                          <div className="mt-1.5 max-h-48 overflow-y-auto rounded-md bg-surface-2/60 p-2 font-mono text-2xs leading-relaxed text-muted-foreground break-words select-text border border-border/30">
+                            <pre className="whitespace-pre-wrap font-mono text-2xs">
                               {typeof tool.result === "string"
                                 ? tool.result
                                 : JSON.stringify(tool.result, null, 2)}
@@ -529,7 +529,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
               {Array.isArray(msg.suggested_questions) && msg.suggested_questions.length > 0 && (
                 <div className="mt-3.5 mb-1.5 flex flex-wrap items-center gap-1.5 w-full">
-                  <div className="w-full flex items-center gap-1 text-[11px] font-medium text-muted-foreground/80 mb-0.5">
+                  <div className="w-full flex items-center gap-1 text-2xs font-medium text-muted-foreground/80 mb-0.5">
                     <Sparkles className="h-3 w-3 text-primary shrink-0" />
                     <span>{t("chat.message.suggestedQuestions") || "推荐追问："}</span>
                   </div>
@@ -661,8 +661,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     duration: fmt.duration(msg.thinking_duration_ms),
                   })}
                   label={t("chat.message.thinkingDurationTip")}
-                  className="font-medium text-emerald-600 dark:text-emerald-400"
-                  iconClassName="text-emerald-500"
+                  className="font-medium text-success"
+                  iconClassName="text-success"
                 />
               )}
 

@@ -570,7 +570,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={isStreaming || regenerating}
+                  disabled={!canRegenerate || regenerating}
                   onClick={() => msg.id && onRegenerate(msg.id)}
                   className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-destructive/90 transition-colors hover:bg-destructive/10 hover:text-destructive"
                 >

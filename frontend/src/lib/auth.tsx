@@ -56,6 +56,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     removeToken();
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem("apiapia_active_conversation_id");
+        localStorage.removeItem("apiapia_preferred_model");
+        const toRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (
+            key &&
+            (key.startsWith("apiapia_chat_draft:") || key.startsWith("apiapia_chat_input_state:"))
+          ) {
+            toRemove.push(key);
+          }
+        }
+        toRemove.forEach((k) => localStorage.removeItem(k));
+      } catch (_) {}
+    }
     setUser(null);
     window.location.href = "/login";
   };

@@ -19,6 +19,7 @@ import { messageEditingRef } from "@/lib/messageEditGuard";
 import { useI18n } from "@/i18n";
 import { useSpeechPlayer } from "@/hooks/useSpeechPlayer";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   Brain,
@@ -162,8 +163,15 @@ function SpeakButton({
   /** 省略时按「回答」处理，两侧对话各自传入更贴切的措辞。 */
   tooltip?: string;
 }) {
-  const { state, isBusy, speak, stop } = useSpeechPlayer();
+  const { state, isBusy, error, clearError, speak, stop } = useSpeechPlayer();
   const { t } = useI18n();
+
+  React.useEffect(() => {
+    if (error) {
+      toast.error(error);
+      clearError();
+    }
+  }, [error, clearError]);
 
   return (
     <ActionTooltip
@@ -301,7 +309,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              // ⌘/Ctrl + Enter 提交；Esc 取消
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 commitEdit();
@@ -548,6 +556,31 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             </>
           )}
         </div>
+
+        {!isUser && isErrorMsg && (
+          <div className="mt-2 flex items-center gap-1.5 px-0.5 text-xs text-muted-foreground select-none">
+            <CopyButton
+              isCopied={isCopied}
+              onClick={() => onCopy(msg.content, idx)}
+              copyLabel={t("chat.message.copyAnswer")}
+            />
+            {onRegenerate && (
+              <ActionTooltip label={t("chat.message.retryTip")} side="bottom">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isStreaming || regenerating}
+                  onClick={() => msg.id && onRegenerate(msg.id)}
+                  className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-destructive/90 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  <span className="text-xs">{t("chat.message.retry")}</span>
+                </Button>
+              </ActionTooltip>
+            )}
+          </div>
+        )}
 
         {!isUser && !isErrorMsg && (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground select-none">

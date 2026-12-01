@@ -34,6 +34,7 @@ export default {
     pastedAsAttachment: "檢測到長文字/程式碼，已自動折疊為附件卡片，保持輸入框清爽",
     autoSwitchMultimodal: "{from} 不支援圖片辨識，已自動切換至多模態模型：{model}",
     noMultimodalModel: "目前模型不支援圖片辨識，且沒有可用的多模態模型，圖片可能無法被辨識",
+    dropFilesHint: "放開即可加入附件或圖片",
   },
 
   creation: {
@@ -91,6 +92,7 @@ export default {
     micUnsupportedParams: "麥克風不支援目前的擷取參數，請嘗試更換裝置",
     micStartFailed: "無法開始錄音：{reason}",
     unknownError: "未知錯誤",
+    cancelRecording: "取消錄音",
   },
 
   history: {
@@ -129,6 +131,9 @@ export default {
     renameTitle: "重新命名對話",
     renameLabel: "新標題",
     renamePh: "請輸入新標題",
+    export: "匯出對話",
+    exportMarkdown: "匯出為 Markdown",
+    exportJson: "匯出為 JSON",
   },
 
   sidebar: {
@@ -153,6 +158,8 @@ export default {
     quoteQuestion: "引用此提問",
     regenerate: "重新產生",
     regenerateTip: "用相同提問重新產生回答",
+    retry: "重試",
+    retryTip: "重新傳送並產生回答",
     continue: "繼續產生",
     continueTip: "從被截斷處繼續輸出後續內容",
     continuePrompt: "請從上述被截斷的地方繼續寫下去，不要重複前面的內容。",
@@ -207,6 +214,14 @@ export default {
     resendFailedDesc:
       "{reason}。該訊息後續內容已移除，您可以重新發送或重新整理頁面。",
     memoryTogglePersistFailed: "記憶開關未能儲存到伺服器，重新整理後會恢復原狀態",
+    loadConversationsFailed: "載入對話列表失敗，請稍後重試",
+    loadMessagesFailed: "載入對話內容失敗，請稍後重試",
+    deleteFailed: "刪除對話失敗，請稍後重試",
+    renameFailed: "重新命名對話失敗，已恢復原標題",
+    exportFailed: "匯出對話失敗，請稍後重試",
+    replyPersistFailed: "回覆未能儲存到伺服器，重新整理頁面可能會遺失，建議複製備份後重試",
+    contextTruncated: "上下文較長，已自動裁減最早的 {count} 則歷史訊息",
+    backgroundStreamFailed: "背景對話「{title}」產生失敗，切換過去可檢視詳情並重試",
   },
 
   recall: {

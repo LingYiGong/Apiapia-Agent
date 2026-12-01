@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import uuid
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
@@ -69,17 +70,34 @@ def get_snapshot_status(user_id: str) -> Dict[str, Any]:
 
 
 def create_snapshot(user_id: str) -> bool:
-    """Save full snapshot of current memories before consolidation."""
+    """Save full snapshot of current memories atomically before consolidation."""
     try:
         all_memories = memory_service.list_all_memories(user_id)
+        if memory_service._last_init_error:
+            logger.error("Refusing to create snapshot because memory service failed: %s", memory_service._last_init_error)
+            return False
         path = _get_snapshot_path(user_id)
+        if not all_memories and os.path.isfile(path):
+            existing = get_snapshot_status(user_id)
+            if existing.get("count", 0) > 0:
+                logger.warning("Refusing to overwrite non-empty snapshot with 0 memories for user %s", user_id)
+                return False
         snapshot = {
             "user_id": user_id,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "memories": all_memories,
         }
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(snapshot, f, ensure_ascii=False, indent=2)
+        tmp_path = f"{path}.{uuid.uuid4().hex[:8]}.tmp"
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(snapshot, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_path, path)
+        finally:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
         logger.info("Saved snapshot with %d memories for user %s", len(all_memories), user_id)
         return True
     except Exception as e:
@@ -277,7 +295,6 @@ def preview_consolidation(
     )
 
     plan = None
-    used_model = None
     try:
         for cand in candidates:
             cand_client, cand_model = _get_llm_client(cand)
@@ -294,7 +311,6 @@ def preview_consolidation(
                     max_tokens=4096,
                 )
                 if plan and isinstance(plan, dict) and any(k in plan for k in ("to_delete", "to_update", "to_add", "summary")):
-                    used_model = cand_model
                     logger.info("Model %s successfully generated consolidation plan for user %s", cand_model, user_id)
                     break
                 logger.warning("Model %s did not return valid consolidation schema, trying next candidate...", cand_model)
@@ -455,11 +471,10 @@ def apply_consolidation(
     memory_model: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Apply the user-approved consolidation plan:
-      1. Automatically creates a backup snapshot before touching any records.
-      2. Deletes approved to_delete items (deduplicated).
-      3. Updates approved to_update items.
-      4. Adds approved to_add items.
+    Apply the user-approved consolidation plan safely:
+      1. Create an atomic backup snapshot; abort if snapshot creation fails.
+      2. Add new synthesized memories and update existing ones BEFORE deleting old records.
+      3. Delete approved to_delete items (deduplicated).
     """
     if not approved_plan:
         raise ValueError("No plan provided to apply")
@@ -467,7 +482,7 @@ def apply_consolidation(
     # 1. First safety measure: save snapshot
     snapshot_ok = create_snapshot(user_id)
     if not snapshot_ok:
-        logger.warning("Proceeding with consolidation without snapshot for user %s", user_id)
+        raise RuntimeError("Failed to create safety backup snapshot before consolidation; aborting to protect memories.")
 
     to_delete = approved_plan.get("to_delete") or []
     to_update = approved_plan.get("to_update") or []
@@ -476,47 +491,10 @@ def apply_consolidation(
     deleted_count = 0
     updated_count = 0
     added_count = 0
+    failed_count = 0
 
-    # 2. Delete outdated / conflicting records (with deduplication)
-    seen_deleted = set()
-    for item in to_delete:
-        mid = str(item.get("id") or "").strip()
-        if not mid or mid in seen_deleted:
-            continue
-        seen_deleted.add(mid)
-        try:
-            memory_service.delete_memory(user_id=user_id, memory_id=mid)
-            deleted_count += 1
-        except Exception as e:
-            logger.warning("Failed to delete memory %s during consolidation: %s", mid, e)
-
-    # 3. Update existing records
+    # 2. Add newly synthesized / merged facts first so upstream failures never leave memories deleted
     now_iso = datetime.now(timezone.utc).isoformat()
-    for item in to_update:
-        mid = str(item.get("id") or "").strip()
-        new_text = str(item.get("text") or "").strip()
-        if not mid or not new_text:
-            continue
-        importance = _safe_int(item.get("importance"), default=3)
-        category = _normalize_category(item.get("category"), importance=importance, text=new_text)
-        meta = {
-            "category": category,
-            "type": "profile" if (importance >= 4 or category == "identity") else category,
-            "importance": importance,
-            "consolidated_at": now_iso,
-        }
-        try:
-            memory_service.update_memory(
-                user_id=user_id,
-                memory_id=mid,
-                data=new_text,
-                metadata=meta,
-            )
-            updated_count += 1
-        except Exception as e:
-            logger.warning("Failed to update memory %s during consolidation: %s", mid, e)
-
-    # 4. Add newly synthesized / merged facts
     for item in to_add:
         fact_text = str(item.get("text") or "").strip()
         if not fact_text:
@@ -541,18 +519,60 @@ def apply_consolidation(
             )
             added_count += 1
         except Exception as e:
+            failed_count += 1
             logger.warning("Failed to add consolidated memory for user %s: %s", user_id, e)
 
+    # 3. Update existing records
+    for item in to_update:
+        mid = str(item.get("id") or "").strip()
+        new_text = str(item.get("text") or "").strip()
+        if not mid or not new_text:
+            continue
+        importance = _safe_int(item.get("importance"), default=3)
+        category = _normalize_category(item.get("category"), importance=importance, text=new_text)
+        meta = {
+            "category": category,
+            "type": "profile" if (importance >= 4 or category == "identity") else category,
+            "importance": importance,
+            "consolidated_at": now_iso,
+        }
+        try:
+            memory_service.update_memory(
+                user_id=user_id,
+                memory_id=mid,
+                data=new_text,
+                metadata=meta,
+            )
+            updated_count += 1
+        except Exception as e:
+            failed_count += 1
+            logger.warning("Failed to update memory %s during consolidation: %s", mid, e)
+
+    # 4. Delete outdated / conflicting records (with deduplication)
+    seen_deleted = set()
+    for item in to_delete:
+        mid = str(item.get("id") or "").strip()
+        if not mid or mid in seen_deleted:
+            continue
+        seen_deleted.add(mid)
+        try:
+            memory_service.delete_memory(user_id=user_id, memory_id=mid)
+            deleted_count += 1
+        except Exception as e:
+            failed_count += 1
+            logger.warning("Failed to delete memory %s during consolidation: %s", mid, e)
+
     logger.info(
-        "Consolidation applied for user %s: deleted=%d, updated=%d, added=%d",
-        user_id, deleted_count, updated_count, added_count,
+        "Consolidation applied for user %s: deleted=%d, updated=%d, added=%d, failed=%d",
+        user_id, deleted_count, updated_count, added_count, failed_count,
     )
 
     return {
-        "status": "success",
+        "status": "partial" if failed_count > 0 else "success",
         "deleted_count": deleted_count,
         "updated_count": updated_count,
         "added_count": added_count,
+        "failed_count": failed_count,
         "snapshot_created": snapshot_ok,
     }
 
@@ -584,10 +604,13 @@ def rollback_consolidation(user_id: str) -> Dict[str, Any]:
 
     # 2. Re-insert snapshot memories
     restored_count = 0
+    expected_count = 0
+    failed_count = 0
     for m in target_memories:
         text = m.get("memory") or m.get("text") or m.get("data")
         if not text:
             continue
+        expected_count += 1
         meta = m.get("metadata") or {}
         if isinstance(meta, str):
             try:
@@ -607,23 +630,29 @@ def rollback_consolidation(user_id: str) -> Dict[str, Any]:
             )
             restored_count += 1
         except Exception as e:
+            failed_count += 1
             logger.warning("Failed to restore memory during rollback: %s", e)
 
-    # 3. Archive snapshot file instead of raw deletion to preserve history
-    try:
-        archive_path = path.replace(
-            "_latest.json",
-            f"_rolled_back_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}.json"
-        )
-        os.replace(path, archive_path)
-    except Exception:
+    # 3. Archive snapshot file only when all memories restored cleanly; preserve it on partial failure
+    if failed_count == 0 and restored_count == expected_count:
         try:
-            os.remove(path)
+            archive_path = path.replace(
+                "_latest.json",
+                f"_rolled_back_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}.json"
+            )
+            os.replace(path, archive_path)
         except Exception:
-            pass
+            try:
+                os.remove(path)
+            except Exception:
+                pass
 
-    logger.info("Rollback complete for user %s: restored %d memories", user_id, restored_count)
+    logger.info(
+        "Rollback complete for user %s: restored %d/%d memories (failed=%d)",
+        user_id, restored_count, expected_count, failed_count,
+    )
     return {
-        "status": "success",
+        "status": "partial" if failed_count > 0 else "success",
         "restored_count": restored_count,
+        "failed_count": failed_count,
     }

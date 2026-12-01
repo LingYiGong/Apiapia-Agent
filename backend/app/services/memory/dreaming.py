@@ -165,7 +165,7 @@ async def schedule_dreaming(
     )
     ctx = contextvars.copy_context()
     loop = asyncio.get_running_loop()
-    loop.run_in_executor(
+    fut = loop.run_in_executor(
         None,
         ctx.run,
         run_dreaming_task,
@@ -174,3 +174,13 @@ async def schedule_dreaming(
         recent_messages,
         memory_model,
     )
+
+    def _on_dream_done(done_fut) -> None:
+        try:
+            exc = done_fut.exception()
+            if exc:
+                logger.warning("Dreaming background task failed for user %s conv %s: %s", user_id, conv_id, exc)
+        except Exception:
+            pass
+
+    fut.add_done_callback(_on_dream_done)

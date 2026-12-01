@@ -155,6 +155,11 @@ async def lifespan(app: FastAPI):
     await _startup_sync_models()
 
     yield
+    try:
+        from app.api.v1.chat import drain_background_tasks
+        await drain_background_tasks(timeout=10.0)
+    except Exception as e:
+        logger.warning("Failed to drain background tasks on shutdown: %s", e)
     await close_http_client()
     await engine.dispose()
     logger.info("Shutting down Apiapia assistant backend.")

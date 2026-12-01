@@ -30,6 +30,7 @@ export default {
 
   error: {
     operationFailed: "操作失敗",
+    copyFailed: "複製失敗，請手動複製",
   },
 
   a11y: {

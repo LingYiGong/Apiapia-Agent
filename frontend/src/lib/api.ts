@@ -161,6 +161,8 @@ export async function streamChatResponse(
       model: string;
       retrieved_memories: any[];
       search_query?: string | null;
+      context_truncated?: boolean;
+      dropped_messages_count?: number;
     }) => void;
     onTitle?: (data: { title: string; conversation_id: string }) => void;
     onMemoryUpdated?: (data: { conversation_id?: string; facts: string[] }) => void;
@@ -177,6 +179,8 @@ export async function streamChatResponse(
       conversation_id: string;
       /** Server-assigned id of the persisted assistant row; powers regenerate/delete. */
       message_id?: string | null;
+      persisted?: boolean;
+      persist_error?: string;
       /** Sanitized final reply content; prefer this over raw streaming tokens. */
       content?: string;
       model?: string;
@@ -407,8 +411,44 @@ export async function streamChatResponse(
     }
     throw e;
   } finally {
-    if (opts?.signal) {
+  if (opts?.signal) {
       opts.signal.removeEventListener("abort", onAbort);
     }
   }
+}
+
+export async function exportConversationFile(
+  conversationId: string,
+  format: "markdown" | "json",
+  fallbackTitle = "conversation"
+): Promise<void> {
+  const token = getToken();
+  const base = getApiBase();
+  const url = `${base}/conversations/${conversationId}/export?format=${format}`;
+  const headers: Record<string, string> = {
+    "Accept-Language": acceptLanguageHeader(),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(url, { headers });
+  if (response.status === 401) {
+    handleUnauthorized();
+    throw new ApiError("Unauthorized", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError(`Export failed with status ${response.status}`, response.status);
+  }
+
+  const blob = await response.blob();
+  const ext = format === "json" ? "json" : "md";
+  const safeName =
+    fallbackTitle.replace(/[\\/:*?"<>|\r\n]+/g, "").trim() || "conversation";
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = `${safeName}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(blobUrl);
 }

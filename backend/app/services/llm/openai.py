@@ -138,6 +138,7 @@ class OpenAIProvider(LLMProvider):
         try:
             response = await self.client.chat.completions.create(**create_kwargs)
         except Exception as e:
+            status_code = getattr(e, "status_code", None)
             if is_image_unsupported_error(e):
                 logger.warning(
                     "Model %s failed with image support error (%s). Stripping images and retrying...",
@@ -149,7 +150,7 @@ class OpenAIProvider(LLMProvider):
                 except Exception:
                     create_kwargs.pop("stream_options", None)
                     response = await self.client.chat.completions.create(**create_kwargs)
-            else:
+            elif status_code in (400, 422) or "stream_options" in str(e).lower():
                 create_kwargs.pop("stream_options", None)
                 try:
                     response = await self.client.chat.completions.create(**create_kwargs)
@@ -163,6 +164,8 @@ class OpenAIProvider(LLMProvider):
                         response = await self.client.chat.completions.create(**create_kwargs)
                     else:
                         raise
+            else:
+                raise
 
         if stream:
             in_thinking = False

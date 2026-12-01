@@ -253,29 +253,15 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     if (!isMobile) setCreationSheetOpen(false);
   }, [isMobile]);
 
-  const [internalTranslateMode, setInternalTranslateMode] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("apiapia_translate_mode") === "1";
-    }
-    return false;
-  });
+  const [internalTranslateMode, setInternalTranslateMode] = useState<boolean>(false);
   const isTranslateMode = propIsTranslateMode !== undefined ? propIsTranslateMode : internalTranslateMode;
 
   const handleSetTranslateMode = useCallback((enabled: boolean) => {
     setInternalTranslateMode(enabled);
     onToggleTranslateMode?.(enabled);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("apiapia_translate_mode", enabled ? "1" : "0");
-    }
   }, [onToggleTranslateMode]);
 
-  const [internalVocabTargetLang, setInternalVocabTargetLang] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("apiapia_vocab_target_lang");
-      if (saved && saved !== "auto") return saved;
-    }
-    return "ja";
-  });
+  const [internalVocabTargetLang, setInternalVocabTargetLang] = useState<string>("ja");
   const vocabTargetLang = propVocabTargetLang !== undefined ? propVocabTargetLang : internalVocabTargetLang;
 
   const selectedVocabLang = VOCAB_TARGET_LANGUAGES.find((l) => l.id === vocabTargetLang);
@@ -283,9 +269,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   const handleSelectVocabLang = useCallback((lang: string) => {
     setInternalVocabTargetLang(lang);
     onSelectVocabLang?.(lang);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("apiapia_vocab_target_lang", lang);
-    }
   }, [onSelectVocabLang]);
 
   useEffect(() => {
@@ -302,6 +285,13 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
 
   const draftKey = conversationId ? `apiapia_chat_draft:${conversationId}` : "apiapia_chat_draft:new";
   const prevConvIdRef = useRef<string | null>(conversationId);
+  const messagesLengthRef = useRef(messages.length);
+  messagesLengthRef.current = messages.length;
+  const isStreamingRef = useRef(isStreaming);
+  isStreamingRef.current = isStreaming;
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const dragCounterRef = useRef(0);
 
   // 切换 / 新建对话时按新会话恢复草稿，并把输入框高度与临时附件/引用状态一并复位。
   // 注意：若是从新对话 (null) 首次获得后端分配的 conversationId（当前已有消息或正在流式输出），
@@ -309,8 +299,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   React.useEffect(() => {
     const prevConvId = prevConvIdRef.current;
     prevConvIdRef.current = conversationId;
+    if (prevConvId === conversationId) return;
+
     const isBindingNewChatId =
-      prevConvId === null && conversationId !== null && (messages.length > 0 || isStreaming);
+      prevConvId === null && conversationId !== null && (messagesLengthRef.current > 0 || isStreamingRef.current);
 
     if (isBindingNewChatId) {
       try {
@@ -333,7 +325,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     setAttachments([]);
     setActiveQuote(null);
     setShowCommandsMenu(false);
-  }, [draftKey, conversationId, messages.length, isStreaming]);
+  }, [draftKey, conversationId]);
 
   const updateInput = React.useCallback(
     (next: string) => {
@@ -389,15 +381,33 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     }
   }, []);
 
-  const handleCopyMessage = useCallback((text: string, idx: number) => {
+  const handleCopyMessage = useCallback(async (text: string, idx: number) => {
     if (!text) return;
     // Clean any think tags from copy text and strictly trim leading/trailing newlines
     const cleanText = text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
     if (!cleanText) return;
-    navigator.clipboard.writeText(cleanText);
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 2000);
-  }, []);
+    try {
+      if (typeof navigator !== "undefined" && navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(cleanText);
+      } else if (typeof document !== "undefined") {
+        const textarea = document.createElement("textarea");
+        textarea.value = cleanText;
+        textarea.style.position = "fixed";
+        textarea.style.left = "-9999px";
+        textarea.style.top = "-9999px";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 2000);
+    } catch (_) {
+      toast.error(t("common.error.copyFailed"));
+    }
+  }, [t]);
 
   /** 固化图片点击回调引用，避免破坏 ChatMessageItem 的 memo。 */
   const handleImageClick = useCallback((src: string, alt?: string) => {
@@ -414,7 +424,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     try {
       const newAttachments: AttachmentItem[] = [];
       let room = MAX_ATTACHMENTS - attachments.length;
-      let budget = MAX_TOTAL_ATTACHMENT_BYTES;
+      const existingBytes = attachments.reduce((sum, a) => sum + (a.size || 0), 0);
+      let budget = Math.max(0, MAX_TOTAL_ATTACHMENT_BYTES - existingBytes);
 
       for (const file of files) {
         if (room <= 0) {
@@ -423,8 +434,12 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         }
         const isImg = file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
         let dataUrl = "";
+        let effectiveSize = file.size;
         if (isImg) {
           dataUrl = await compressImage(file);
+          if (dataUrl) {
+            effectiveSize = Math.ceil((dataUrl.length * 3) / 4);
+          }
         } else {
           if (file.size > MAX_ATTACHMENT_BYTES) {
             toast.error(t("chat.composer.fileTooLarge", { name: file.name }));
@@ -433,16 +448,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
           dataUrl = await readFileAsDataUrl(file);
         }
         if (!dataUrl) continue;
-        if (file.size > budget) {
+        if (effectiveSize > budget) {
           toast.error(t("chat.composer.attachmentsTooLarge"));
           break;
         }
-        budget -= file.size;
+        budget -= effectiveSize;
         room -= 1;
         newAttachments.push({
           id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
           name: file.name,
-          size: file.size,
+          size: effectiveSize,
           type: isImg ? "image" : "document",
           mime_type: file.type || (isImg ? "image/jpeg" : "application/octet-stream"),
           data_url: dataUrl,
@@ -482,7 +497,9 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     // ChatGPT 体验：检测超长文本或多行大代码块，自动将其转换为文本片段附件，防止挤爆输入框
     const plainText = e.clipboardData?.getData("text") || "";
     if (plainText.length > 1200 || plainText.split("\n").length > 30) {
-      e.preventDefault();
+      if (attachments.length >= MAX_ATTACHMENTS) {
+        return;
+      }
       try {
         const snippetName = `pasted-snippet-${attachments.length + 1}.txt`;
         const encoded = btoa(unescape(encodeURIComponent(plainText)));
@@ -495,6 +512,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
           data_url: `data:text/plain;base64,${encoded}`,
           text: plainText,
         };
+        e.preventDefault();
         setAttachments((prev) => [...prev, newAttachment]);
         toast.info(t("chat.composer.pastedAsAttachment") || "检测到长文本/代码，已自动折叠为附件卡片，输入框保持清爽");
       } catch (err) {
@@ -659,11 +677,36 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     scrollToBottom(false, true);
   }, [messages.length]);
 
+  const prevScrollConvIdRef = useRef<string | null>(conversationId);
   useEffect(() => {
+    const prevId = prevScrollConvIdRef.current;
+    prevScrollConvIdRef.current = conversationId;
+    const container = scrollContainerRef.current;
+
+    if (prevId && container) {
+      scrollPositionsRef.current.set(prevId, container.scrollTop);
+    }
+
+    const isBindingNewChatId =
+      prevId === null && conversationId !== null && (messagesLengthRef.current > 0 || isStreamingRef.current);
+    if (isBindingNewChatId) {
+      return;
+    }
+
     clearScrollLock();
     setShowScrollBottomBtn(false);
-    const container = scrollContainerRef.current;
-    if (container) container.scrollTop = 0;
+    if (container) {
+      const savedPos = conversationId ? scrollPositionsRef.current.get(conversationId) : undefined;
+      if (savedPos !== undefined) {
+        requestAnimationFrame(() => {
+          if (scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTop = savedPos;
+          }
+        });
+      } else {
+        container.scrollTop = 0;
+      }
+    }
   }, [conversationId]);
 
   const wasStreamingRef = useRef(false);
@@ -1089,7 +1132,46 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   );
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-background relative overflow-hidden min-w-0 max-w-full">
+    <div
+      onDragEnter={(e) => {
+        if (e.dataTransfer?.types?.includes("Files")) {
+          e.preventDefault();
+          dragCounterRef.current += 1;
+          setIsDraggingFile(true);
+        }
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types?.includes("Files")) {
+          e.preventDefault();
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.dataTransfer?.types?.includes("Files")) {
+          e.preventDefault();
+          dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+          if (dragCounterRef.current === 0) {
+            setIsDraggingFile(false);
+          }
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        dragCounterRef.current = 0;
+        setIsDraggingFile(false);
+        if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+          handleFiles(e.dataTransfer.files);
+        }
+      }}
+      className="flex-1 flex flex-col h-full bg-background relative overflow-hidden min-w-0 max-w-full"
+    >
+      {isDraggingFile && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm border-2 border-dashed border-primary rounded-lg m-2 pointer-events-none">
+          <div className="flex flex-col items-center gap-2 text-primary font-medium">
+            <ImageIcon className="h-10 w-10" />
+            <span className="text-sm">{t("chat.composer.dropFilesHint")}</span>
+          </div>
+        </div>
+      )}
       <span className="sr-only" role="status" aria-live="polite">
         {isStreaming
           ? isWaitingForFirstToken
@@ -1279,13 +1361,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
 
       <div className="p-2 sm:p-3 border-t border-border/40 bg-background/95 backdrop-blur-md shrink-0 z-10">
         <div
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (e.dataTransfer.files) {
-              handleFiles(e.dataTransfer.files);
-            }
-          }}
           ref={composerContainerRef}
           className="max-w-3xl mx-auto rounded-overlay border border-border/70 dark:border-border/50 bg-background/90 dark:bg-surface-2/90 backdrop-blur-xl p-2 shadow-[0_2px_12px_rgba(0,0,0,0.06)] dark:shadow-[0_2px_16px_rgba(0,0,0,0.35)] focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-all flex flex-col"
         >
@@ -1585,7 +1660,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             )}
 
             {recorder.isRecording && (
-              <span className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 text-xs font-medium text-destructive">
+              <span className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-destructive/10 pl-2.5 pr-1 text-xs font-medium text-destructive">
                 <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-destructive" />
                 <span className="font-mono tabular-nums">
                   {String(Math.floor(recorder.elapsed / 60)).padStart(2, "0")}:
@@ -1604,6 +1679,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                     style={{ width: `${Math.max(8, Math.round(recorder.level * 100))}%` }}
                   />
                 </span>
+                <ActionTooltip label={t("chat.speech.cancelRecording")} side="top">
+                  <button
+                    type="button"
+                    onClick={() => recorder.cancel()}
+                    aria-label={t("chat.speech.cancelRecording")}
+                    className="ml-0.5 flex h-6 w-6 items-center justify-center rounded-full text-destructive/80 hover:bg-destructive/20 hover:text-destructive transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </ActionTooltip>
               </span>
             )}
             <ActionTooltip

@@ -68,6 +68,7 @@ export default {
     saving: "保存中…",
     done: "完了",
     saved: "記憶を更新しました",
+    unsavedConfirm: "未保存の変更があります。破棄して閉じますか？",
     failed: "記憶を更新できませんでした",
   },
 

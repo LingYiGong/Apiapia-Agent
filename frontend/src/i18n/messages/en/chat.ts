@@ -34,6 +34,7 @@ export default {
     pastedAsAttachment: "Large text/code detected and collapsed into an attachment card",
     autoSwitchMultimodal: "{from} can't read images. Switched to a multimodal model: {model}",
     noMultimodalModel: "The current model can't read images and no multimodal model is available, so images may be ignored",
+    dropFilesHint: "Drop files or images to attach",
   },
 
   creation: {
@@ -91,6 +92,7 @@ export default {
     micUnsupportedParams: "This microphone doesn't support the requested settings. Try another one.",
     micStartFailed: "Could not start recording: {reason}",
     unknownError: "unknown error",
+    cancelRecording: "Cancel recording",
   },
 
   history: {
@@ -129,6 +131,9 @@ export default {
     renameTitle: "Rename conversation",
     renameLabel: "New title",
     renamePh: "Enter a new title",
+    export: "Export chat",
+    exportMarkdown: "Export as Markdown",
+    exportJson: "Export as JSON",
   },
 
   sidebar: {
@@ -153,6 +158,8 @@ export default {
     quoteQuestion: "Quote this question",
     regenerate: "Regenerate",
     regenerateTip: "Answer the same question again",
+    retry: "Retry",
+    retryTip: "Resend and generate reply",
     continue: "Continue",
     continueTip: "Carry on from where the answer was cut off",
     continuePrompt: "Continue from where you left off above. Do not repeat the earlier text.",
@@ -207,6 +214,14 @@ export default {
     resendFailedDesc:
       "{reason}. Everything after that message has been deleted. Send it again or reload to see the current state.",
     memoryTogglePersistFailed: "The memory toggle couldn't be saved; it will revert after a reload",
+    loadConversationsFailed: "Failed to load conversations. Please try again.",
+    loadMessagesFailed: "Failed to load conversation messages. Please try again.",
+    deleteFailed: "Failed to delete conversation. Please try again.",
+    renameFailed: "Failed to rename conversation; title restored.",
+    exportFailed: "Failed to export conversation. Please try again.",
+    replyPersistFailed: "Reply could not be saved to the server. Copy it or retry before reloading.",
+    contextTruncated: "Long context: trimmed the oldest {count} message(s) to fit the model window.",
+    backgroundStreamFailed: "Background chat \"{title}\" failed. Switch back to view details and retry.",
   },
 
   recall: {

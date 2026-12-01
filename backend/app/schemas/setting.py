@@ -11,9 +11,9 @@ class UserSettingUpdate(BaseModel):
     video_model: Optional[str] = Field(default=None, max_length=120)
     stt_model: Optional[str] = Field(default=None, max_length=120)
     tts_model: Optional[str] = Field(default=None, max_length=120)
-    system_prompt: Optional[str] = None
-    custom_instructions_about_user: Optional[str] = None
-    custom_instructions_response_style: Optional[str] = None
+    system_prompt: Optional[str] = Field(default=None, max_length=10000)
+    custom_instructions_about_user: Optional[str] = Field(default=None, max_length=4000)
+    custom_instructions_response_style: Optional[str] = Field(default=None, max_length=4000)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     memory_enabled: Optional[bool] = None
     web_search_mode: Optional[str] = Field(default=None, max_length=10)

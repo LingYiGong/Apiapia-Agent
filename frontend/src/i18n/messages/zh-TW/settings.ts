@@ -1,6 +1,9 @@
 export default {
   title: "偏好設定",
   adminBadge: "管理員",
+  unsavedLeaveTitle: "有未儲存的設定變更",
+  unsavedLeaveDesc: "離開目前頁面將會遺失尚未儲存的設定修改，確定繼續嗎？",
+  unsavedLeaveConfirm: "放棄變更並離開",
 
   appearance: {
     label: "介面外觀",

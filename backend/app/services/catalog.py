@@ -116,6 +116,20 @@ def save_stored_models(models: List[Dict[str, Any]]) -> None:
     write_json_catalog(SYNCED_MODELS_FILE, models)
 
 
+def get_model_context_length(model_id: Optional[str]) -> Optional[int]:
+    """Return the model's context window length from synced catalog metadata, if known."""
+    if not model_id:
+        return None
+    mid = model_id.strip()
+    for m in load_stored_models():
+        if m.get("id") == mid:
+            ctx = m.get("context_length")
+            if isinstance(ctx, int) and ctx > 0:
+                return ctx
+            break
+    return None
+
+
 def is_model_multimodal(model_id: Optional[str]) -> bool:
     """
     Determine whether a model supports multimodal (image) input.
@@ -188,6 +202,7 @@ async def fetch_gemini_models_from_api(api_key: str) -> List[Dict[str, Any]]:
                         "provider": "gemini",
                         "description": desc,
                         "is_multimodal": True,
+                        **({"context_length": int(m["inputTokenLimit"])} if isinstance(m.get("inputTokenLimit"), int) and m["inputTokenLimit"] > 0 else {}),
                     })
             def sort_gemini(item):
                 mid = item["id"]
@@ -267,6 +282,9 @@ async def fetch_openrouter_models_from_api(api_key: Optional[str] = None) -> Lis
                     "is_free": is_free,
                     "is_multimodal": is_multimodal,
                 }
+                ctx_len = item.get("context_length")
+                if isinstance(ctx_len, int) and ctx_len > 0:
+                    entry["context_length"] = ctx_len
                 # OpenRouter exposes per-token USD prices. Keep the raw
                 # prompt/completion values (and any extras it sends) so the
                 # frontend can render an exact price next to each model.

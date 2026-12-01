@@ -70,3 +70,19 @@ class Message(Base):
 
     # Relationships
     conversation = relationship("Conversation", back_populates="messages")
+
+
+class MediaAsset(Base):
+    """Direct index for uploaded/generated media files to avoid full-table message scans."""
+
+    __tablename__ = "media_assets"
+    __table_args__ = (
+        Index("idx_media_assets_user_conv", "user_id", "conversation_id"),
+    )
+
+    id = Column(String(64), primary_key=True, index=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id = Column(String(36), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=True, index=True)
+    message_id = Column(String(36), ForeignKey("messages.id", ondelete="SET NULL"), nullable=True, index=True)
+    kind = Column(String(16), nullable=False, default="image")  # image | video
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)

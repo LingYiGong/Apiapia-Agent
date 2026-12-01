@@ -7,7 +7,7 @@ from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.conversation import Conversation, Message
+from app.models.conversation import Conversation, Message, MediaAsset
 from app.models.user import User
 from app.api.v1.deps import get_current_user_allow_query_token
 from app.services.media_storage import media_storage, MediaStorageError
@@ -41,16 +41,26 @@ async def _stream_media_file(
     extra_headers: Optional[Dict[str, str]] = None,
 ) -> FileResponse:
     """Stream a stored media attachment back to its owner after verifying ownership."""
-    conditions = [col.contains(media_id) for col in media_columns]
-    stmt = (
-        select(Message.id, Message.conversation_id, *media_columns)
-        .where(or_(*conditions))
-    )
-    rows = (await db.execute(stmt)).all()
-
     owner_id: Optional[str] = None
     rel_path: Optional[str] = None
     ext: Optional[str] = None
+
+    # Fast O(1) lookup via MediaAsset table when available
+    asset = await db.get(MediaAsset, media_id)
+    if asset and asset.message_id:
+        msg_row = (
+            await db.execute(
+                select(Message.id, Message.conversation_id, *media_columns).where(Message.id == asset.message_id)
+            )
+        ).first()
+        rows = [msg_row] if msg_row else []
+    else:
+        conditions = [col.contains(media_id) for col in media_columns]
+        stmt = (
+            select(Message.id, Message.conversation_id, *media_columns)
+            .where(or_(*conditions))
+        )
+        rows = (await db.execute(stmt)).all()
 
     for row in rows:
         conversation_id = row[1]

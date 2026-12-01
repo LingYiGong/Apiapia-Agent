@@ -68,6 +68,7 @@ export default {
     saving: "正在保存…",
     done: "完成",
     saved: "已更新记忆",
+    unsavedConfirm: "当前记忆内容尚未保存，确定放弃修改并关闭吗？",
     failed: "修改记忆失败",
   },
 

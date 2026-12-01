@@ -34,6 +34,7 @@ export default {
     pastedAsAttachment: "检测到长文本/代码，已自动折叠为附件卡片，输入框保持清爽",
     autoSwitchMultimodal: "{from} 不支持图片识别，已自动切换至多模态模型：{model}",
     noMultimodalModel: "当前模型不支持图片识别，且没有可用的多模态模型，图片可能无法被识别",
+    dropFilesHint: "松开即可添加附件或图片",
   },
 
   creation: {
@@ -90,6 +91,7 @@ export default {
     micUnsupportedParams: "麦克风不支持当前的采集参数，请尝试更换设备",
     micStartFailed: "无法开始录音：{reason}",
     unknownError: "未知错误",
+    cancelRecording: "取消录音",
   },
 
   history: {
@@ -128,6 +130,9 @@ export default {
     renameTitle: "重命名对话",
     renameLabel: "新标题",
     renamePh: "请输入新标题",
+    export: "导出对话",
+    exportMarkdown: "导出为 Markdown",
+    exportJson: "导出为 JSON",
   },
 
   sidebar: {
@@ -152,6 +157,8 @@ export default {
     quoteQuestion: "引用此提问",
     regenerate: "重新生成",
     regenerateTip: "用相同提问重新生成回答",
+    retry: "重试",
+    retryTip: "重新发送并生成回答",
     continue: "继续生成",
     continueTip: "从被截断处继续输出后续内容",
     continuePrompt: "请从上述被截断的地方继续写下去，无需重复前面的内容。",
@@ -206,6 +213,14 @@ export default {
     resendFailedDesc:
       "{reason}。该消息后续内容已移除，您可以重新发送或刷新页面。",
     memoryTogglePersistFailed: "记忆开关未能保存到服务器，刷新后会恢复原状态",
+    loadConversationsFailed: "加载对话列表失败，请稍后重试",
+    loadMessagesFailed: "加载对话内容失败，请稍后重试",
+    deleteFailed: "删除对话失败，请稍后重试",
+    renameFailed: "重命名对话失败，已恢复原标题",
+    exportFailed: "导出对话失败，请稍后重试",
+    replyPersistFailed: "回复未能保存到服务器，刷新页面可能会丢失，建议复制备份后重试",
+    contextTruncated: "上下文较长，已自动裁剪最早的 {count} 条历史消息",
+    backgroundStreamFailed: "后台对话「{title}」生成失败，切回可查看详情并重试",
   },
 
   recall: {

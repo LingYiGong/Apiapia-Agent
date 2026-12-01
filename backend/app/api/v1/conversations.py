@@ -2,10 +2,12 @@ from typing import List, Optional
 from datetime import datetime, timezone
 import asyncio
 import json
-from fastapi import APIRouter, Depends, status
+import urllib.parse
+from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 from app.core.database import get_db
 from app.core.config import settings as app_settings
 from app.core.errors import ApiError
@@ -79,6 +81,9 @@ async def _ensure_last_message_at(db: AsyncSession, conv: Conversation) -> Conve
 @router.get("", response_model=List[ConversationResponse])
 async def list_conversations(
     include_deleted: bool = False,
+    q: Optional[str] = Query(None),
+    limit: Optional[int] = Query(None, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -89,18 +94,8 @@ async def list_conversations(
             code="ADMIN_REQUIRED_RECYCLE_BIN",
         )
 
-    last_msg_subq = (
-        select(
-            Message.conversation_id,
-            func.max(Message.created_at).label("last_msg_time")
-        )
-        .group_by(Message.conversation_id)
-        .subquery()
-    )
-
     effective_last_msg = func.coalesce(
         Conversation.last_message_at,
-        last_msg_subq.c.last_msg_time,
         Conversation.created_at
     )
 
@@ -109,10 +104,13 @@ async def list_conversations(
         stmt = (
             select(Conversation, User.username, effective_last_msg.label("computed_last_msg"))
             .join(User, User.id == Conversation.user_id)
-            .outerjoin(last_msg_subq, last_msg_subq.c.conversation_id == Conversation.id)
             .where(Conversation.is_deleted == True)
             .order_by(Conversation.deleted_at.desc().nullslast())
         )
+        if q and q.strip():
+            stmt = stmt.where(Conversation.title.ilike(f"%{q.strip()}%"))
+        if limit is not None:
+            stmt = stmt.offset(offset).limit(limit)
         rows = (await db.execute(stmt)).all()
         trashed = []
         for conv, username, comp_time in rows:
@@ -123,7 +121,6 @@ async def list_conversations(
 
     stmt = (
         select(Conversation, effective_last_msg.label("computed_last_msg"))
-        .outerjoin(last_msg_subq, last_msg_subq.c.conversation_id == Conversation.id)
         .where(
             Conversation.user_id == current_user.id,
             Conversation.is_deleted == False
@@ -134,6 +131,10 @@ async def list_conversations(
             effective_last_msg.desc()
         )
     )
+    if q and q.strip():
+        stmt = stmt.where(Conversation.title.ilike(f"%{q.strip()}%"))
+    if limit is not None:
+        stmt = stmt.offset(offset).limit(limit)
     rows = (await db.execute(stmt)).all()
     conversations = []
     for conv, comp_time in rows:
@@ -327,6 +328,8 @@ async def restore_conversation(
 @router.get("/{conversation_id}/messages", response_model=List[MessageResponse])
 async def list_messages(
     conversation_id: str,
+    limit: Optional[int] = Query(None, ge=1, le=2000),
+    offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -339,6 +342,8 @@ async def list_messages(
         .where(Message.conversation_id == conversation_id)
         .order_by(Message.created_at.asc())
     )
+    if limit is not None:
+        msg_stmt = msg_stmt.offset(offset).limit(limit)
     result = await db.execute(msg_stmt)
     return result.scalars().all()
 
@@ -350,14 +355,23 @@ async def delete_message(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Delete a single message. Used by the per-message delete affordance."""
+    """Delete a single message while re-parenting direct children to preserve branch history."""
     await _require_conversation(db, conversation_id, current_user, require_active=False)
     msg = await _load_message(db, conversation_id, message_id)
 
-    _purge_message_media(msg)
+    media_paths = _collect_message_media_paths(msg)
+    # Re-parent direct children so deleting one turn doesn't sever descendant history
+    await db.execute(
+        update(Message)
+        .where(Message.conversation_id == conversation_id, Message.parent_id == msg.id)
+        .values(parent_id=msg.parent_id)
+    )
     await db.delete(msg)
     await _sync_conversation_timestamp(db, conversation_id)
     await db.commit()
+
+    for path in media_paths:
+        media_storage.delete(path)
     return None
 
 
@@ -368,27 +382,44 @@ async def truncate_from_message(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Delete message_id and every message after it (edit and resend branch rebuild)."""
+    """Delete message_id and its descendants along parent_id edges (preserving sibling branches)."""
     await _require_conversation(db, conversation_id, current_user, require_active=False)
     anchor = await _load_message(db, conversation_id, message_id)
 
-    doomed = (
+    all_msgs = (
         await db.execute(
-            select(Message).where(
-                Message.conversation_id == conversation_id,
-                Message.created_at >= anchor.created_at
-            )
+            select(Message).where(Message.conversation_id == conversation_id)
         )
     ).scalars().all()
 
+    children_by_parent: dict[str, List[Message]] = {}
+    for m in all_msgs:
+        if m.parent_id:
+            children_by_parent.setdefault(m.parent_id, []).append(m)
+
+    doomed: List[Message] = []
+    visited = set()
+    queue = [anchor]
+    while queue:
+        curr = queue.pop(0)
+        if curr.id in visited:
+            continue
+        visited.add(curr.id)
+        doomed.append(curr)
+        queue.extend(children_by_parent.get(curr.id, []))
+
+    media_paths: List[str] = []
     removed = 0
     for m in doomed:
-        _purge_message_media(m)
+        media_paths.extend(_collect_message_media_paths(m))
         await db.delete(m)
         removed += 1
 
     await _sync_conversation_timestamp(db, conversation_id)
     await db.commit()
+
+    for path in media_paths:
+        media_storage.delete(path)
     return {"deleted": removed}
 
 
@@ -400,8 +431,9 @@ async def _load_message(db: AsyncSession, conversation_id: str, message_id: str)
     return msg
 
 
-def _purge_message_media(msg: Message) -> None:
-    """Delete media files referenced by a message that is being removed."""
+def _collect_message_media_paths(msg: Message) -> List[str]:
+    """Collect media file paths referenced by a message."""
+    paths: List[str] = []
     for attribute in ("generated_images", "generated_videos", "user_attachments"):
         raw = getattr(msg, attribute, None)
         if not raw:
@@ -414,7 +446,8 @@ def _purge_message_media(msg: Message) -> None:
             continue
         for entry in entries:
             if isinstance(entry, dict) and entry.get("path"):
-                media_storage.delete(entry["path"])
+                paths.append(entry["path"])
+    return paths
 
 
 async def _sync_conversation_timestamp(db: AsyncSession, conversation_id: str) -> None:
@@ -494,4 +527,120 @@ async def get_conversation_memories(
             pass
 
     return recalled_memories
+
+
+@router.get("/{conversation_id}/export")
+async def export_conversation(
+    conversation_id: str,
+    format: str = Query("markdown", pattern="^(markdown|md|json)$"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Export a conversation's messages as downloadable Markdown or JSON."""
+    conv = await _require_conversation(db, conversation_id, current_user, require_active=False)
+    msgs = (
+        await db.execute(
+            select(Message)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at.asc())
+        )
+    ).scalars().all()
+
+    safe_title = "".join(c for c in (conv.title or "conversation") if c not in '\\/:*?"<>|\r\n').strip() or "conversation"
+    fmt = "json" if format == "json" else "markdown"
+
+    if fmt == "json":
+        payload = {
+            "id": conv.id,
+            "title": conv.title,
+            "model": conv.model,
+            "created_at": conv.created_at.isoformat() if conv.created_at else None,
+            "updated_at": conv.updated_at.isoformat() if conv.updated_at else None,
+            "messages": [
+                {
+                    "id": m.id,
+                    "role": m.role,
+                    "content": m.content,
+                    "model": m.model,
+                    "parent_id": m.parent_id,
+                    "finish_reason": m.finish_reason,
+                    "created_at": m.created_at.isoformat() if m.created_at else None,
+                }
+                for m in msgs
+            ],
+        }
+        body = json.dumps(payload, ensure_ascii=False, indent=2)
+        ext = "json"
+        media_type = "application/json; charset=utf-8"
+    else:
+        lines = [f"# {conv.title or 'Conversation'}\n"]
+        if conv.created_at:
+            lines.append(f"- **Created**: {conv.created_at.isoformat()}")
+        if conv.model:
+            lines.append(f"- **Model**: {conv.model}")
+        lines.append("")
+        for m in msgs:
+            role_label = "User" if m.role == "user" else ("Assistant" if m.role == "assistant" else m.role.capitalize())
+            ts = m.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") if m.created_at else ""
+            header = f"## {role_label}" + (f" ({ts})" if ts else "")
+            lines.append(header)
+            lines.append("")
+            lines.append(m.content or "")
+            lines.append("\n---\n")
+        body = "\n".join(lines)
+        ext = "md"
+        media_type = "text/markdown; charset=utf-8"
+
+    encoded_name = urllib.parse.quote(f"{safe_title}.{ext}")
+    return Response(
+        content=body.encode("utf-8"),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"conversation.{ext}\"; filename*=UTF-8''{encoded_name}",
+        },
+    )
+
+
+@router.post("/{conversation_id}/title/regenerate", response_model=ConversationResponse)
+async def regenerate_conversation_title(
+    conversation_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Regenerate conversation title from the first user/assistant exchange."""
+    conv = await _require_conversation(db, conversation_id, current_user, require_active=True)
+    msgs = (
+        await db.execute(
+            select(Message)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at.asc())
+            .limit(4)
+        )
+    ).scalars().all()
+
+    first_user = next((m.content for m in msgs if m.role == "user" and (m.content or "").strip()), "")
+    first_asst = next(
+        (m.content for m in msgs if m.role == "assistant" and (m.content or "").strip() and m.finish_reason != "error"),
+        "",
+    )
+    if not first_user and not first_asst:
+        return conv
+
+    from app.api.v1.chat import _generate_conversation_title, _strip_thinking_blocks
+    from app.services.llm.factory import detect_provider
+
+    model_to_use = conv.model or app_settings.DEFAULT_MODEL
+    provider_name = detect_provider(model_to_use)
+    new_title = await _generate_conversation_title(
+        first_user[:500] or "(附件)",
+        _strip_thinking_blocks(first_asst)[:600],
+        model_to_use,
+        provider_name,
+    )
+    if new_title:
+        conv.title = new_title[:50]
+        conv.updated_at = datetime.now(timezone.utc)
+        await db.commit()
+        await db.refresh(conv)
+    return conv
 

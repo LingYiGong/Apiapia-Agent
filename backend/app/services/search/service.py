@@ -4,9 +4,9 @@ import urllib.parse
 from dataclasses import dataclass
 from html import unescape
 from typing import List, Dict, Any, Optional
-import httpx
 from app.core.config import settings
 from app.core.i18n import get_locale
+from app.core.net import get_http_client
 
 logger = logging.getLogger("web_search")
 
@@ -170,18 +170,18 @@ class WebSearchService:
         }
         if time_range:
             payload["time_range"] = time_range
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            resp = await client.post("https://api.tavily.com/search", json=payload)
-            if resp.status_code in (401, 403):
-                logger.warning("Tavily auth failed (HTTP %d): check TAVILY_API_KEY", resp.status_code)
-                return WebSearchOutcome([], provider="tavily")
-            if resp.status_code == 429:
-                logger.warning("Tavily rate limited (HTTP 429), falling back.")
-                return WebSearchOutcome([], provider="tavily")
-            if resp.status_code != 200:
-                logger.warning("Tavily returned HTTP %d: %s", resp.status_code, resp.text[:300])
-                return WebSearchOutcome([], provider="tavily")
-            data = resp.json()
+        client = get_http_client()
+        resp = await client.post("https://api.tavily.com/search", json=payload, timeout=12.0)
+        if resp.status_code in (401, 403):
+            logger.warning("Tavily auth failed (HTTP %d): check TAVILY_API_KEY", resp.status_code)
+            return WebSearchOutcome([], provider="tavily")
+        if resp.status_code == 429:
+            logger.warning("Tavily rate limited (HTTP 429), falling back.")
+            return WebSearchOutcome([], provider="tavily")
+        if resp.status_code != 200:
+            logger.warning("Tavily returned HTTP %d: %s", resp.status_code, resp.text[:300])
+            return WebSearchOutcome([], provider="tavily")
+        data = resp.json()
 
         # Tavily returns a JSON string here, not a list. Treat anything else as absent.
         raw_answer = data.get("answer")
@@ -212,110 +212,110 @@ class WebSearchService:
     async def _search_duckduckgo_html(self, query: str, max_results: int = 10) -> List[Dict[str, str]]:
         url = "https://html.duckduckgo.com/html/"
         data = {"q": query, "b": ""}
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers=self._headers_for_request()) as client:
-            resp = await client.post(url, data=data)
-            if resp.status_code != 200:
-                logger.warning("DuckDuckGo HTML returned HTTP %d", resp.status_code)
-                return []
+        client = get_http_client()
+        resp = await client.post(url, data=data, timeout=8.0, follow_redirects=True, headers=self._headers_for_request())
+        if resp.status_code != 200:
+            logger.warning("DuckDuckGo HTML returned HTTP %d", resp.status_code)
+            return []
 
-            content = resp.text
-            results = []
+        content = resp.text
+        results = []
 
-            # Extract result blocks using regex
-            blocks = re.findall(r'<div class="result results_links[^"]*">(.*?)</div>\s*</div>', content, re.DOTALL)
-            if not blocks:
-                blocks = re.findall(r'<div class="[^"]*result__body[^"]*">(.*?)</div>', content, re.DOTALL)
+        # Extract result blocks using regex
+        blocks = re.findall(r'<div class="result results_links[^"]*">(.*?)</div>\s*</div>', content, re.DOTALL)
+        if not blocks:
+            blocks = re.findall(r'<div class="[^"]*result__body[^"]*">(.*?)</div>', content, re.DOTALL)
 
-            for block in blocks:
-                # Title & Target URL
-                a_match = re.search(r'<a class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', block, re.DOTALL)
-                if not a_match:
-                    continue
-                raw_href = a_match.group(1)
-                raw_title = a_match.group(2)
+        for block in blocks:
+            # Title & Target URL
+            a_match = re.search(r'<a class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', block, re.DOTALL)
+            if not a_match:
+                continue
+            raw_href = a_match.group(1)
+            raw_title = a_match.group(2)
 
-                # Clean Title
-                title = re.sub(r'<[^>]+>', '', raw_title)
-                title = unescape(title).strip()
+            # Clean Title
+            title = re.sub(r'<[^>]+>', '', raw_title)
+            title = unescape(title).strip()
 
-                # Clean URL (DuckDuckGo wraps actual url in /l/?uddg=...)
-                clean_url = raw_href
-                if "uddg=" in raw_href:
-                    uddg_match = re.search(r'uddg=([^&]+)', raw_href)
-                    if uddg_match:
-                        clean_url = urllib.parse.unquote(uddg_match.group(1))
+            # Clean URL (DuckDuckGo wraps actual url in /l/?uddg=...)
+            clean_url = raw_href
+            if "uddg=" in raw_href:
+                uddg_match = re.search(r'uddg=([^&]+)', raw_href)
+                if uddg_match:
+                    clean_url = urllib.parse.unquote(uddg_match.group(1))
 
-                # Snippet
-                snippet_match = re.search(r'<a class="result__snippet"[^>]*>(.*?)</a>', block, re.DOTALL)
-                snippet = ""
-                if snippet_match:
-                    raw_snippet = snippet_match.group(1)
-                    snippet = re.sub(r'<[^>]+>', '', raw_snippet)
-                    snippet = unescape(snippet).strip()
+            # Snippet
+            snippet_match = re.search(r'<a class="result__snippet"[^>]*>(.*?)</a>', block, re.DOTALL)
+            snippet = ""
+            if snippet_match:
+                raw_snippet = snippet_match.group(1)
+                snippet = re.sub(r'<[^>]+>', '', raw_snippet)
+                snippet = unescape(snippet).strip()
 
-                if clean_url and title:
-                    results.append(format_search_entry(title, clean_url, snippet))
-                    if len(results) >= max_results:
-                        break
+            if clean_url and title:
+                results.append(format_search_entry(title, clean_url, snippet))
+                if len(results) >= max_results:
+                    break
 
-            return results
+        return results
 
     async def _search_duckduckgo_lite(self, query: str, max_results: int = 10) -> List[Dict[str, str]]:
         url = "https://lite.duckduckgo.com/lite/"
         data = {"q": query}
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers=self._headers_for_request()) as client:
-            resp = await client.post(url, data=data)
-            if resp.status_code != 200:
-                return []
+        client = get_http_client()
+        resp = await client.post(url, data=data, timeout=8.0, follow_redirects=True, headers=self._headers_for_request())
+        if resp.status_code != 200:
+            return []
 
-            content = resp.text
-            results = []
+        content = resp.text
+        results = []
 
-            links = re.findall(r'<a class="result-link" href="([^"]+)">(.*?)</a>', content, re.DOTALL)
-            snippets = re.findall(r'<td class="result-snippet">(.*?)</td>', content, re.DOTALL)
+        links = re.findall(r'<a class="result-link" href="([^"]+)">(.*?)</a>', content, re.DOTALL)
+        snippets = re.findall(r'<td class="result-snippet">(.*?)</td>', content, re.DOTALL)
 
-            for i in range(min(len(links), len(snippets), max_results)):
-                raw_href, raw_title = links[i]
-                title = unescape(re.sub(r'<[^>]+>', '', raw_title)).strip()
-                snippet = unescape(re.sub(r'<[^>]+>', '', snippets[i])).strip()
+        for i in range(min(len(links), len(snippets), max_results)):
+            raw_href, raw_title = links[i]
+            title = unescape(re.sub(r'<[^>]+>', '', raw_title)).strip()
+            snippet = unescape(re.sub(r'<[^>]+>', '', snippets[i])).strip()
 
-                clean_url = raw_href
-                if "uddg=" in raw_href:
-                    uddg_match = re.search(r'uddg=([^&]+)', raw_href)
-                    if uddg_match:
-                        clean_url = urllib.parse.unquote(uddg_match.group(1))
+            clean_url = raw_href
+            if "uddg=" in raw_href:
+                uddg_match = re.search(r'uddg=([^&]+)', raw_href)
+                if uddg_match:
+                    clean_url = urllib.parse.unquote(uddg_match.group(1))
 
-                if clean_url and title:
-                    results.append(format_search_entry(title, clean_url, snippet))
+            if clean_url and title:
+                results.append(format_search_entry(title, clean_url, snippet))
 
-            return results
+        return results
 
     async def _search_duckduckgo_api(self, query: str, max_results: int = 10) -> List[Dict[str, str]]:
         """Instant Answer API fallback tier."""
         url = "https://api.duckduckgo.com/"
         params = {"q": query, "format": "json", "no_html": "1", "skip_disambig": "1"}
-        async with httpx.AsyncClient(timeout=6.0, headers=self._headers_for_request()) as client:
-            resp = await client.get(url, params=params)
-            if resp.status_code != 200:
-                return []
-            data = resp.json()
-            results = []
-            if data.get("AbstractText") and data.get("AbstractURL"):
+        client = get_http_client()
+        resp = await client.get(url, params=params, timeout=6.0, headers=self._headers_for_request())
+        if resp.status_code != 200:
+            return []
+        data = resp.json()
+        results = []
+        if data.get("AbstractText") and data.get("AbstractURL"):
+            results.append(format_search_entry(
+                data.get("Heading") or query,
+                data.get("AbstractURL"),
+                data.get("AbstractText")
+            ))
+        for topic in data.get("RelatedTopics", []):
+            if isinstance(topic, dict) and topic.get("Text") and topic.get("FirstURL"):
                 results.append(format_search_entry(
-                    data.get("Heading") or query,
-                    data.get("AbstractURL"),
-                    data.get("AbstractText")
+                    topic.get("Text")[:50] + "...",
+                    topic.get("FirstURL"),
+                    topic.get("Text")
                 ))
-            for topic in data.get("RelatedTopics", []):
-                if isinstance(topic, dict) and topic.get("Text") and topic.get("FirstURL"):
-                    results.append(format_search_entry(
-                        topic.get("Text")[:50] + "...",
-                        topic.get("FirstURL"),
-                        topic.get("Text")
-                    ))
-                    if len(results) >= max_results:
-                        break
-            return results
+                if len(results) >= max_results:
+                    break
+        return results
 
 
 web_search_service = WebSearchService()

@@ -228,7 +228,6 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
     if (isMobileSpa && !active) return;
     if (user) {
       fetchMemories();
-      checkSnapshotStatus();
     }
   }, [user, isMobileSpa, active]);
 
@@ -354,7 +353,6 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
       );
       setEditingItem(null);
       toast.success(t("memory.edit.saved"));
-      fetchMemories();
     } catch (err: any) {
       toast.error(err.message || t("memory.edit.failed"));
     } finally {
@@ -678,7 +676,12 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
       <Dialog
         open={Boolean(editingItem)}
         onOpenChange={(open) => {
-          if (!open) setEditingItem(null);
+          if (!open) {
+            if (editingItem && editText.trim() !== editingItem.text.trim()) {
+              if (!window.confirm(t("memory.edit.unsavedConfirm"))) return;
+            }
+            setEditingItem(null);
+          }
         }}
       >
         <DialogContent

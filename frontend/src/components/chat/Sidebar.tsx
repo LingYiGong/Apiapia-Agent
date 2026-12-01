@@ -12,6 +12,8 @@ import { useConfirm } from "@/hooks/useConfirm";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { groupByTimeBuckets } from "@/lib/timeGroups";
+import { exportConversationFile } from "@/lib/api";
+import { toast } from "sonner";
 import {
   Plus,
   Trash2,
@@ -25,6 +27,8 @@ import {
   MessageSquare,
   MoreHorizontal,
   PanelLeftClose,
+  X,
+  Download,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -53,6 +57,7 @@ interface SidebarProps {
   isOpen?: boolean;
   onToggleOpen?: () => void;
   streamingIds?: string[];
+  searchInputRef?: React.RefObject<HTMLInputElement>;
 }
 
 /** 会话的最后活跃时间（排序与分组的唯一时间口径）。 */
@@ -73,6 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen = true,
   onToggleOpen,
   streamingIds = [],
+  searchInputRef,
 }) => {
   const [search, setSearch] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
@@ -84,7 +90,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const query = search.trim().toLowerCase();
   const filtered = useMemo(() => {
     if (!query) return conversations;
-    return conversations.filter((c) => (c.title || "").toLowerCase().includes(query));
+    return conversations.filter(
+      (c) =>
+        (c.title || "").toLowerCase().includes(query) ||
+        (c.model || "").toLowerCase().includes(query)
+    );
   }, [conversations, query]);
 
   const isSearching = query.length > 0;
@@ -185,6 +195,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 if (next && next !== c.title) onRename(c.id, next);
               }}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter") e.currentTarget.blur();
                 if (e.key === "Escape") setRenamingId(null);
               }}
@@ -300,6 +311,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span>{t("chat.history.rename")}</span>
               </DropdownMenuItem>
 
+              <DropdownMenuItem
+                onClick={() => {
+                  void exportConversationFile(c.id, "markdown", c.title || "conversation").catch(() =>
+                    toast.error(t("chat.errors.exportFailed"))
+                  );
+                }}
+                className={menuItemClass}
+              >
+                <Download className="h-4 w-4 text-muted-foreground" />
+                <span>{t("chat.history.exportMarkdown")}</span>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
+                onClick={() => {
+                  void exportConversationFile(c.id, "json", c.title || "conversation").catch(() =>
+                    toast.error(t("chat.errors.exportFailed"))
+                  );
+                }}
+                className={menuItemClass}
+              >
+                <Download className="h-4 w-4 text-muted-foreground" />
+                <span>{t("chat.history.exportJson")}</span>
+              </DropdownMenuItem>
+
               <DropdownMenuSeparator className={menuSeparatorClass} />
 
               <DropdownMenuItem
@@ -362,13 +397,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </Label>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
+              ref={searchInputRef}
               id="sidebar-search"
               type="search"
               placeholder={t("chat.history.searchMobilePh")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="border-border/60 bg-background pl-9 text-xs dark:bg-surface-2"
+              className="border-border/60 bg-background pl-9 pr-8 text-xs dark:bg-surface-2"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label={t("chat.history.clearSearch")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

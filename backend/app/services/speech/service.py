@@ -2,7 +2,6 @@
 Speech in and out service (STT and TTS) through OpenRouter.
 """
 
-import json
 import logging
 import re
 import struct
@@ -568,14 +567,23 @@ class SpeechService:
         self._require_configured()
 
         cleaned = (text or "").strip()
+        # Strip <think> blocks, code fences, and markdown link syntax so TTS reads cleanly
+        cleaned = re.sub(r"<think>[\s\S]*?</think>", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"```[\s\S]*?```", "", cleaned)
+        cleaned = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", cleaned)
+        cleaned = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", cleaned)
+        cleaned = re.sub(r"[*_`#>]+", "", cleaned).strip()
         if not cleaned:
             raise SpeechError("待朗读的文本为空", 400)
 
         max_chars = settings.SPEECH_MAX_TEXT_CHARS
         if len(cleaned) > max_chars:
-            raise SpeechError(
-                f"待朗读文本约 {len(cleaned)} 字，超过单次 {max_chars} 字上限", 400
-            )
+            # Gracefully truncate at a sentence boundary instead of failing long messages
+            clipped = cleaned[:max_chars]
+            last_punct = max(clipped.rfind(p) for p in ("。", "！", "？", ".", "!", "?", "\n"))
+            if last_punct > max_chars // 2:
+                clipped = clipped[: last_punct + 1]
+            cleaned = clipped.strip()
 
         model_name = model or self.default_model_for(CAPABILITY_TTS)
         if not model_name:

@@ -34,6 +34,7 @@ export default {
     pastedAsAttachment: "長いテキスト/コードが検出されたため、添付カードに自動折りたたみされました",
     autoSwitchMultimodal: "{from} は画像認識に対応していないため、マルチモーダルモデルに自動で切り替えました：{model}",
     noMultimodalModel: "現在のモデルは画像認識に対応しておらず、利用できるマルチモーダルモデルもないため、画像が認識されない可能性があります",
+    dropFilesHint: "ドロップしてファイルや画像を添付",
   },
 
   creation: {
@@ -93,6 +94,7 @@ export default {
       "このマイクは要求された設定に対応していません。別のマイクをお試しください。",
     micStartFailed: "録音を開始できませんでした: {reason}",
     unknownError: "不明なエラー",
+    cancelRecording: "録音をキャンセル",
   },
 
   history: {
@@ -131,6 +133,9 @@ export default {
     renameTitle: "会話名を変更",
     renameLabel: "新しいタイトル",
     renamePh: "新しいタイトルを入力",
+    export: "会話をエクスポート",
+    exportMarkdown: "Markdown でエクスポート",
+    exportJson: "JSON でエクスポート",
   },
 
   sidebar: {
@@ -155,6 +160,8 @@ export default {
     quoteQuestion: "この質問を引用",
     regenerate: "再生成",
     regenerateTip: "同じ質問にもう一度回答させる",
+    retry: "再試行",
+    retryTip: "再送信して回答を生成",
     continue: "続きを生成",
     continueTip: "途中で切れたところから続きを出力する",
     continuePrompt: "上で切れたところから続きを書いてください。前の内容は繰り返さないでください。",
@@ -209,6 +216,14 @@ export default {
     resendFailedDesc:
       "{reason}。そのメッセージ以降のコンテンツは削除されました。再送信するか、ページを再読み込みして現在の状態を確認してください。",
     memoryTogglePersistFailed: "記憶トグルを保存できませんでした。再読み込みすると元に戻ります",
+    loadConversationsFailed: "会話一覧の読み込みに失敗しました。後ほど再試行してください",
+    loadMessagesFailed: "会話内容の読み込みに失敗しました。後ほど再試行してください",
+    deleteFailed: "会話の削除に失敗しました。後ほど再試行してください",
+    renameFailed: "会話名の変更に失敗したため、元のタイトルに戻しました",
+    exportFailed: "会話のエクスポートに失敗しました。後ほど再試行してください",
+    replyPersistFailed: "回答をサーバーに保存できませんでした。再読み込み前にコピーまたは再試行してください",
+    contextTruncated: "コンテキスト上限のため、最も古い {count} 件のメッセージを省略しました",
+    backgroundStreamFailed: "バックグラウンド会話「{title}」の生成に失敗しました。切り替えて再試行できます",
   },
 
   recall: {

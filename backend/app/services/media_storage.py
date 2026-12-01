@@ -4,6 +4,7 @@ Media storage service for generated images, generated videos, and uploaded image
 import base64
 import binascii
 import logging
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -164,7 +165,16 @@ class MediaStorage:
     def write(self, relative_path: str, data: bytes) -> int:
         target = self.resolve(relative_path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        tmp_path = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            tmp_path.write_bytes(data)
+            os.replace(tmp_path, target)
+        finally:
+            if tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
         return len(data)
 
     def delete(self, relative_path: str) -> bool:

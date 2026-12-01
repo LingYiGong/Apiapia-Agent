@@ -13,6 +13,7 @@ from app.core.errors import ApiError
 from app.models.setting import UserSetting
 from app.models.user import User
 from app.schemas.speech import SpeakRequest, SpeakVoicesResponse, SpeechTranscription
+from app.services.catalog import has_full_model_access
 from app.services.speech.service import (
     CAPABILITY_STT,
     CAPABILITY_TTS,
@@ -54,12 +55,14 @@ async def _read_capped(file: UploadFile) -> bytes:
 
 
 async def _resolve_user_model(
-    db: AsyncSession, user_id: str, column: Any, capability: str
+    db: AsyncSession, current_user: User, column: Any, capability: str
 ) -> Optional[str]:
-    """Read one of the account's chosen speech models, or fallback to default."""
-    stmt = select(column).where(UserSetting.user_id == user_id)
+    """Read one of the account's chosen speech models (enforcing trial entitlement), or fallback to default."""
+    stmt = select(column).where(UserSetting.user_id == current_user.id)
     chosen = (await db.execute(stmt)).scalar_one_or_none()
     chosen = (chosen or "").strip()
+    if chosen and not has_full_model_access(current_user) and not speech_service.is_free_audio_model(chosen):
+        chosen = ""
     return chosen or speech_service.default_model_for(capability)
 
 
@@ -79,7 +82,7 @@ async def transcribe_audio(
 ):
     """把一段录音转成文字。"""
     audio = await _read_capped(file)
-    model_name = await _resolve_user_model(db, current_user.id, UserSetting.stt_model, CAPABILITY_STT)
+    model_name = await _resolve_user_model(db, current_user, UserSetting.stt_model, CAPABILITY_STT)
     try:
         result = await speech_service.transcribe(
             audio,
@@ -106,7 +109,7 @@ async def speak(
     db: AsyncSession = Depends(get_db),
 ):
     """把一段文字合成为语音，直接返回音频字节流。"""
-    model_name = await _resolve_user_model(db, current_user.id, UserSetting.tts_model, CAPABILITY_TTS)
+    model_name = await _resolve_user_model(db, current_user, UserSetting.tts_model, CAPABILITY_TTS)
     try:
         audio, content_type, used_model = await speech_service.synthesize(
             payload.text,

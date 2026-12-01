@@ -1,6 +1,9 @@
 export default {
   title: "Preferences",
   adminBadge: "Admin",
+  unsavedLeaveTitle: "Unsaved changes",
+  unsavedLeaveDesc: "You have unsaved settings changes. Leave anyway and discard them?",
+  unsavedLeaveConfirm: "Discard & leave",
 
   appearance: {
     label: "Appearance",

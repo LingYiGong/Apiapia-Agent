@@ -15,7 +15,10 @@ import {
   MoreHorizontal,
   Edit2,
   PanelLeftOpen,
+  Download,
 } from "lucide-react";
+import { exportConversationFile } from "@/lib/api";
+import { toast } from "sonner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -189,6 +192,32 @@ export const MobileChatHeader: React.FC<MobileChatHeaderProps> = ({
                       <span>{t("chat.history.rename")}</span>
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuItem
+                    onClick={() => {
+                      void exportConversationFile(
+                        activeConversation.id,
+                        "markdown",
+                        activeConversation.title || "conversation"
+                      ).catch(() => toast.error(t("chat.errors.exportFailed")));
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Download className="h-4 w-4 text-muted-foreground" />
+                    <span>{t("chat.history.exportMarkdown")}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      void exportConversationFile(
+                        activeConversation.id,
+                        "json",
+                        activeConversation.title || "conversation"
+                      ).catch(() => toast.error(t("chat.errors.exportFailed")));
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Download className="h-4 w-4 text-muted-foreground" />
+                    <span>{t("chat.history.exportJson")}</span>
+                  </DropdownMenuItem>
                   {onDelete && (
                     <>
                       <DropdownMenuSeparator className={menuSeparatorClass} />
@@ -422,6 +451,50 @@ export const DesktopChatHeader: React.FC<DesktopChatHeaderProps> = ({
                 </Button>
               </ActionTooltip>
             )}
+
+            <DropdownMenu>
+              <ActionTooltip label={t("chat.history.export")}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8 cursor-pointer text-muted-foreground hover:bg-surface-3 hover:text-foreground"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span className="sr-only">{t("chat.history.export")}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+              </ActionTooltip>
+              <DropdownMenuContent align="end" sideOffset={8} collisionPadding={12}>
+                <DropdownMenuItem
+                  onClick={() => {
+                    void exportConversationFile(
+                      activeConversation.id,
+                      "markdown",
+                      activeConversation.title || "conversation"
+                    ).catch(() => toast.error(t("chat.errors.exportFailed")));
+                  }}
+                  className={menuItemClass}
+                >
+                  <Download className="h-4 w-4 text-muted-foreground" />
+                  <span>{t("chat.history.exportMarkdown")}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    void exportConversationFile(
+                      activeConversation.id,
+                      "json",
+                      activeConversation.title || "conversation"
+                    ).catch(() => toast.error(t("chat.errors.exportFailed")));
+                  }}
+                  className={menuItemClass}
+                >
+                  <Download className="h-4 w-4 text-muted-foreground" />
+                  <span>{t("chat.history.exportJson")}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             {onDelete && (
               <ActionTooltip label={t("chat.history.deleteConversation")}>

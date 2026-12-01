@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import re
@@ -341,12 +342,15 @@ async def evaluate_and_generate_search_query(
             query_language=language_name(get_locale()),
         )
 
-        # 针对重写研判限制低 token 与微小温度以追求极致速度和稳定性
-        raw_res = await llm_instance.complete(
-            messages=[{"role": "user", "content": prompt}],
-            model=model or "gpt-4o-mini",
-            temperature=0.1,
-            max_tokens=300
+        # 针对重写研判限制低 token 与微小温度以追求极致速度和稳定性（6秒超时防阻塞首字延迟）
+        raw_res = await asyncio.wait_for(
+            llm_instance.complete(
+                messages=[{"role": "user", "content": prompt}],
+                model=model or "gpt-4o-mini",
+                temperature=0.1,
+                max_tokens=300
+            ),
+            timeout=6.0,
         )
 
         if raw_res and raw_res.strip():

@@ -69,6 +69,13 @@ export interface SettingsViewProps {
   onSelectMobileTab?: (tab: MobileTab) => void;
   /** 移动端 SPA 里该页签当前是否可见；用于切回时补一次刷新 */
   active?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onSettingsSaved?: (saved: {
+    default_model: string;
+    memory_enabled: boolean;
+    image_model: string | null;
+    video_model: string | null;
+  }) => void;
 }
 
 /** 「记忆提炼模型」的预设候选项。 */
@@ -135,6 +142,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isMobileSpa = false,
   onSelectMobileTab,
   active = true,
+  onDirtyChange,
+  onSettingsSaved,
 }) => {
   const { t } = useI18n();
   const { user, loading } = useAuth();
@@ -195,6 +204,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [initialSettings, defaultModel, memoryModel, consolidationModel, imageModel, videoModel, sttModel, ttsModel, systemPrompt, customInstructionsAboutUser, customInstructionsResponseStyle, temperature, memoryEnabled]);
 
   const saveState: SaveState = { dirty: isDirty, saving: savingSettings, justSaved: saveSuccess };
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
 
   const chatOptions = useMemo(() => toChatModelOptions(availableModels), [availableModels]);
 
@@ -530,6 +553,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         });
 
         setSaveSuccess(true);
+        onSettingsSaved?.({
+          default_model: defaultModel,
+          memory_enabled: memoryEnabled,
+          image_model: imageModel,
+          video_model: videoModel,
+        });
         toast.success(t("settings.saveBar.savedDone"));
         setTimeout(() => setSaveSuccess(false), 2500);
       } catch (err: any) {
@@ -538,20 +567,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         setSavingSettings(false);
       }
     },
-    [defaultModel, memoryModel, consolidationModel, imageModel, videoModel, sttModel, ttsModel, systemPrompt, customInstructionsAboutUser, customInstructionsResponseStyle, temperature, memoryEnabled, user, savingSettings, t]
+    [defaultModel, memoryModel, consolidationModel, imageModel, videoModel, sttModel, ttsModel, systemPrompt, customInstructionsAboutUser, customInstructionsResponseStyle, temperature, memoryEnabled, user, savingSettings, onSettingsSaved, t]
   );
 
   // Apple Mac Shortcut: Command + S / Ctrl + S to save
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
+        if (!isDirty) return;
         handleSaveSettings();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleSaveSettings]);
+  }, [handleSaveSettings, isDirty]);
 
   if (loading || !user) return <FullPageSkeleton variant="list" />;
 

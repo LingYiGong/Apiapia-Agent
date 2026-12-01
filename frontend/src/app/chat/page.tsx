@@ -23,6 +23,7 @@ import { messageEditGuardFlag } from "@/lib/messageEditGuard";
 import { hydrateMessages } from "@/lib/message";
 import { getActiveThread, findDeepestLeafOfNode } from "@/lib/conversationTree";
 import { useIsKeyboardOpen } from "@/hooks/useIsKeyboardOpen";
+import { useConfirm } from "@/hooks/useConfirm";
 import { cn } from "@/lib/utils";
 import { FullPageSkeleton } from "@/components/common/PageSkeleton";
 import {
@@ -157,6 +158,14 @@ export default function ChatPage({
 
   const [selectedLeafId, setSelectedLeafId] = useState<string | null>(null);
   const [branchSelections, setBranchSelections] = useState<Record<string, string>>({});
+  const branchSelectionsMapRef = useRef<Map<string, Record<string, string>>>(new Map());
+  const failedStreamErrorsRef = useRef<Map<string, Message>>(new Map());
+  const settingsDirtyRef = useRef(false);
+  const sidebarSearchInputRef = useRef<HTMLInputElement>(null);
+  const handleNewChatRef = useRef<(() => void) | null>(null);
+  const handleStopGeneratingRef = useRef<(() => void) | null>(null);
+  const isStreamingStateRef = useRef(false);
+  const confirmState = useConfirm();
 
   const { activeMessages: messages, siblingInfoMap } = React.useMemo(() => {
     return getActiveThread(allMessages, selectedLeafId, branchSelections);
@@ -175,9 +184,14 @@ export default function ChatPage({
     const newLeaf = findDeepestLeafOfNode(allMessagesRef.current, targetMessageId);
     setSelectedLeafId(newLeaf);
     const targetMsg = allMessagesRef.current.find((m) => m.id === targetMessageId);
-    if (targetMsg?.parent_id) {
-      setBranchSelections((prev) => ({ ...prev, [targetMsg.parent_id!]: targetMessageId }));
-    }
+    const branchKey = targetMsg?.parent_id || "__root__";
+    setBranchSelections((prev) => {
+      const next = { ...prev, [branchKey]: targetMessageId };
+      if (activeIdRef.current) {
+        branchSelectionsMapRef.current.set(activeIdRef.current, next);
+      }
+      return next;
+    });
   }, []);
   const [regenerating, setRegenerating] = useState(false);
   const [availableModels, setAvailableModels] = useState<ModelCatalogItem[]>([]);
@@ -227,11 +241,35 @@ export default function ChatPage({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         handleToggleDesktopSidebar();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!isDesktopSidebarOpen) {
+          setIsDesktopSidebarOpen(true);
+          try { localStorage.setItem("apiapia_desktop_sidebar_open", "true"); } catch (_) {}
+        }
+        requestAnimationFrame(() => {
+          sidebarSearchInputRef.current?.focus();
+          sidebarSearchInputRef.current?.select();
+        });
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        handleNewChatRef.current?.();
+        return;
+      }
+      if (e.key === "Escape" && isStreamingStateRef.current) {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag !== "INPUT" || !document.querySelector('[role="dialog"]')) {
+          handleStopGeneratingRef.current?.();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleToggleDesktopSidebar]);
+  }, [handleToggleDesktopSidebar, isDesktopSidebarOpen]);
 
   const [isTranslateMode, setIsTranslateMode] = useState<boolean>(false);
   const [vocabTargetLang, setVocabTargetLang] = useState<string>("ja");
@@ -327,6 +365,7 @@ export default function ChatPage({
   }>({ state: "idle" });
   const [streamingSearchResults, setStreamingSearchResults] = useState<SearchResultItem[] | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
+  isStreamingStateRef.current = isStreaming;
   const [streamingContent, setStreamingContent] = useState("");
   const [isWaitingForFirstToken, setIsWaitingForFirstToken] = useState(false);
   const [thinkingDuration, setThinkingDuration] = useState<number | null>(null);
@@ -416,7 +455,15 @@ export default function ChatPage({
   }, [detachCurrentStreamView]);
 
   useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (activeStreamsRef.current.size > 0) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
       clearStreamIntervals();
       activeStreamsRef.current.forEach((session) => {
         try {
@@ -451,16 +498,39 @@ export default function ChatPage({
     }
   }, []);
 
+  const applyMobileTab = (tab: MobileTab) => {
+    setMobileTab(tab);
+    if (typeof window !== "undefined") {
+      const targetUrl =
+        tab === "chat"
+          ? activeIdRef.current
+            ? `/chat/${activeIdRef.current}`
+            : "/chat"
+          : `/chat?tab=${tab}`;
+      window.history.replaceState(null, "", targetUrl);
+    }
+  };
+
   const handleSelectMobileTab = (tab: MobileTab) => {
     if (!isBelowMd()) {
       const target = NAV_ITEMS.find((i) => i.id === tab);
       if (target) router.push(target.href);
       return;
     }
-    setMobileTab(tab);
-    if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", tab === "chat" ? "/chat" : `/chat?tab=${tab}`);
+    if (mobileTab === "settings" && tab !== "settings" && settingsDirtyRef.current) {
+      confirmState.ask({
+        title: t("settings.unsavedLeaveTitle"),
+        description: t("settings.unsavedLeaveDesc"),
+        confirmText: t("settings.unsavedLeaveConfirm"),
+        danger: true,
+        onConfirm: () => {
+          settingsDirtyRef.current = false;
+          applyMobileTab(tab);
+        },
+      });
+      return;
     }
+    applyMobileTab(tab);
   };
 
   const handleModelChange = async (newModel: string) => {
@@ -565,6 +635,7 @@ export default function ChatPage({
       );
     } catch (err) {
       console.error("Failed to load conversations:", err);
+      toast.error(t("chat.errors.loadConversationsFailed"));
     } finally {
       if (seq === loadConversationsSeqRef.current) {
         setLoadingConversations(false);
@@ -624,7 +695,12 @@ export default function ChatPage({
       }
 
       if (models.length > 0) {
-        const targetModel = effectiveDefault || models[0].id;
+        let preferred: string | null = null;
+        try {
+          preferred = localStorage.getItem("apiapia_preferred_model");
+        } catch (_) {}
+        const validPreferred = preferred && models.some((m) => m.id === preferred) ? preferred : null;
+        const targetModel = effectiveDefault || validPreferred || models[0].id;
         if (!activeIdRef.current) {
           setCurrentModel(targetModel);
           try { localStorage.setItem("apiapia_preferred_model", targetModel); } catch (_) {}
@@ -640,6 +716,14 @@ export default function ChatPage({
   useEffect(() => {
     if (user) {
       webSearch.hydrateFromStorage();
+      if (!activeIdRef.current) {
+        const savedNewState = loadConversationInputState(null);
+        if (savedNewState) {
+          setIsTranslateMode(!!savedNewState.isTranslateMode);
+          setVocabTargetLang(savedNewState.vocabTargetLang || "ja");
+          setCreationMode(savedNewState.creationMode || "chat");
+        }
+      }
       loadConversations();
       loadConfiguredModels();
     }
@@ -659,6 +743,9 @@ export default function ChatPage({
       }
 
       const doneMeta = session.doneMeta;
+      if (doneMeta && doneMeta.persisted === false) {
+        toast.error(t("chat.errors.replyPersistFailed"));
+      }
       // Prefer the server's sanitized final content when available. Streaming
       // tokens are raw model output, so a long citation URL may be malformed or
       // contain a repetition loop until the backend repairs it in the done event.
@@ -791,6 +878,7 @@ export default function ChatPage({
     }
 
     if (activeIdRef.current) {
+      branchSelectionsMapRef.current.set(activeIdRef.current, branchSelections);
       saveConversationInputState(activeIdRef.current, {
         isTranslateMode: isTranslateModeRef.current,
         vocabTargetLang: vocabTargetLangRef.current,
@@ -805,9 +893,16 @@ export default function ChatPage({
     setActiveId(id);
     activeIdRef.current = id;
     setSelectedLeafId(null);
-    setBranchSelections({});
+    setBranchSelections(branchSelectionsMapRef.current.get(id) || {});
     setRetrievedMemories([]);
     setMobileTab("chat");
+
+    try {
+      sessionStorage.setItem("apiapia_active_conversation_id", id);
+    } catch (_) {}
+    if (typeof window !== "undefined" && window.location.pathname.startsWith("/chat")) {
+      window.history.replaceState(null, "", `/chat/${id}`);
+    }
 
     const savedState = loadConversationInputState(id);
     if (savedState) {
@@ -863,7 +958,13 @@ export default function ChatPage({
         apiRequest<unknown[]>(`/conversations/${id}/memories`).catch(() => []),
       ]);
       if (activeIdRef.current === id) {
-        setMessages(hydrateMessages(msgs));
+        const hydrated = hydrateMessages(msgs);
+        const failedErr = failedStreamErrorsRef.current.get(id);
+        if (failedErr) {
+          hydrated.push(failedErr);
+          failedStreamErrorsRef.current.delete(id);
+        }
+        setMessages(hydrated);
         if (mems && mems.length > 0) {
           setRetrievedMemories(mems);
         }
@@ -878,6 +979,7 @@ export default function ChatPage({
       }
     } catch (err) {
       console.error("Failed to load conversation details:", err);
+      toast.error(t("chat.errors.loadMessagesFailed"));
     } finally {
       if (activeIdRef.current === id) {
         setLoadingMessages(false);
@@ -892,6 +994,7 @@ export default function ChatPage({
     }
 
     if (activeIdRef.current) {
+      branchSelectionsMapRef.current.set(activeIdRef.current, branchSelections);
       saveConversationInputState(activeIdRef.current, {
         isTranslateMode: isTranslateModeRef.current,
         vocabTargetLang: vocabTargetLangRef.current,
@@ -912,14 +1015,17 @@ export default function ChatPage({
     setLoadingMessages(false);
     setMobileTab("chat");
 
-    setIsTranslateMode(false);
-    setCreationMode("chat");
-    setVocabTargetLang("ja");
-
     try {
-      localStorage.removeItem("apiapia_chat_draft:new");
-      localStorage.removeItem("apiapia_chat_input_state:new");
+      sessionStorage.removeItem("apiapia_active_conversation_id");
     } catch (_) {}
+    if (typeof window !== "undefined" && window.location.pathname.startsWith("/chat")) {
+      window.history.replaceState(null, "", "/chat");
+    }
+
+    const savedNewState = loadConversationInputState(null);
+    setIsTranslateMode(!!savedNewState?.isTranslateMode);
+    setCreationMode(savedNewState?.creationMode || "chat");
+    setVocabTargetLang(savedNewState?.vocabTargetLang || "ja");
 
     const userDef = defaultModelRef.current;
     if (userDef && availableModels.some((m) => m.id === userDef)) {
@@ -958,9 +1064,16 @@ export default function ChatPage({
         setMessages([]);
         setRetrievedMemories([]);
         setLoadingMessages(false);
+        try {
+          sessionStorage.removeItem("apiapia_active_conversation_id");
+        } catch (_) {}
+        if (typeof window !== "undefined" && window.location.pathname.startsWith("/chat")) {
+          window.history.replaceState(null, "", "/chat");
+        }
       }
     } catch (err) {
       console.error("Failed to delete conversation:", err);
+      toast.error(t("chat.errors.deleteFailed"));
     }
   };
 
@@ -1023,6 +1136,8 @@ export default function ChatPage({
   };
 
   const handleRenameConversation = async (id: string, newTitle: string) => {
+    const prevConv = conversations.find((c) => c.id === id);
+    const prevOverride = generatedTitlesRef.current.get(id);
     generatedTitlesRef.current.set(id, newTitle);
     setConversations((list) => list.map((c) => (c.id === id ? { ...c, title: newTitle } : c)));
     try {
@@ -1032,6 +1147,15 @@ export default function ChatPage({
       });
     } catch (err) {
       console.error("Failed to rename conversation:", err);
+      if (prevOverride !== undefined) {
+        generatedTitlesRef.current.set(id, prevOverride);
+      } else {
+        generatedTitlesRef.current.delete(id);
+      }
+      if (prevConv) {
+        setConversations((list) => list.map((c) => (c.id === id ? { ...c, title: prevConv.title } : c)));
+      }
+      toast.error(t("chat.errors.renameFailed"));
     }
   };
 
@@ -1070,6 +1194,11 @@ export default function ChatPage({
       }
     ) => {
       const currentConvId = activeIdRef.current;
+      if (!currentConvId) {
+        try {
+          localStorage.removeItem("apiapia_chat_draft:new");
+        } catch (_) {}
+      }
       if (currentConvId) {
         const existing = activeStreamsRef.current.get(currentConvId);
         if (existing && !existing.finalized) {
@@ -1334,6 +1463,12 @@ export default function ChatPage({
                   setActiveId(meta.conversation_id);
                   activeIdRef.current = meta.conversation_id;
                   currentNewChatSessionIdRef.current = 0;
+                  try {
+                    sessionStorage.setItem("apiapia_active_conversation_id", meta.conversation_id);
+                  } catch (_) {}
+                  if (typeof window !== "undefined" && window.location.pathname.startsWith("/chat")) {
+                    window.history.replaceState(null, "", `/chat/${meta.conversation_id}`);
+                  }
                   saveConversationInputState(meta.conversation_id, {
                     isTranslateMode: isTranslateModeRef.current,
                     vocabTargetLang: vocabTargetLangRef.current,
@@ -1343,6 +1478,11 @@ export default function ChatPage({
                 if (isNewConvId) {
                   loadConversations();
                 }
+              }
+              if (meta.context_truncated && isSessionActive(session)) {
+                toast.info(
+                  t("chat.errors.contextTruncated", { count: meta.dropped_messages_count || 1 })
+                );
               }
               if (session.stopRequested) {
                 return;
@@ -1460,6 +1600,39 @@ export default function ChatPage({
               session.isStreamCompleted = true;
               session.finalized = true;
               lastFinalizedAtRef.current = Date.now();
+              const partialContent = (session.targetContent || session.displayedContent || "").trim();
+              const errText = err || t("chat.message.backendUnknownError");
+              const combinedContent = partialContent
+                ? `${partialContent}\n\n---\n\n${errText}`
+                : errText;
+              const assistantMsgId = `err_asst_${Date.now()}`;
+              const parentMsgId = session.userMessage?.id;
+              const errMessage: Message = {
+                role: "assistant",
+                id: assistantMsgId,
+                parent_id: parentMsgId,
+                content: combinedContent,
+                model: session.model || currentModel,
+                search_results:
+                  session.searchResults && session.searchResults.length > 0
+                    ? session.searchResults
+                    : undefined,
+                toolInvocations:
+                  session.toolInvocations && session.toolInvocations.length > 0
+                    ? [...session.toolInvocations]
+                    : undefined,
+                generatedImages:
+                  session.generatedImages && session.generatedImages.length > 0
+                    ? [...session.generatedImages]
+                    : undefined,
+                generatedVideos:
+                  session.generatedVideos && session.generatedVideos.length > 0
+                    ? [...session.generatedVideos]
+                    : undefined,
+                finish_reason: "error",
+                created_at: new Date().toISOString(),
+              };
+
               if (isSessionActive(session)) {
                 clearStreamIntervals();
                 setIsStreaming(false);
@@ -1468,46 +1641,17 @@ export default function ChatPage({
                 setStreamingContent("");
                 setSearchStatus({ state: "idle" });
                 setStreamingSearchResults(null);
-
-                const partialContent = (session.targetContent || session.displayedContent || "").trim();
-                const errText = err || t("chat.message.backendUnknownError");
-                const combinedContent = partialContent
-                  ? `${partialContent}\n\n---\n\n${errText}`
-                  : errText;
-                const assistantMsgId = `err_asst_${Date.now()}`;
-                const parentMsgId = session.userMessage?.id;
                 setSelectedLeafId(assistantMsgId);
                 if (parentMsgId) {
                   setBranchSelections((prev) => ({ ...prev, [parentMsgId]: assistantMsgId }));
                 }
-                setMessages((prev) => [
-                  ...prev,
-                  {
-                    role: "assistant",
-                    id: assistantMsgId,
-                    parent_id: parentMsgId,
-                    content: combinedContent,
-                    model: session.model || currentModel,
-                    search_results:
-                      session.searchResults && session.searchResults.length > 0
-                        ? session.searchResults
-                        : undefined,
-                    toolInvocations:
-                      session.toolInvocations && session.toolInvocations.length > 0
-                        ? [...session.toolInvocations]
-                        : undefined,
-                    generatedImages:
-                      session.generatedImages && session.generatedImages.length > 0
-                        ? [...session.generatedImages]
-                        : undefined,
-                    generatedVideos:
-                      session.generatedVideos && session.generatedVideos.length > 0
-                        ? [...session.generatedVideos]
-                        : undefined,
-                    finish_reason: "error",
-                    created_at: new Date().toISOString(),
-                  },
-                ]);
+                setMessages((prev) => [...prev, errMessage]);
+              } else if (session.conversationId) {
+                failedStreamErrorsRef.current.set(session.conversationId, errMessage);
+                const convTitle =
+                  conversations.find((c) => c.id === session.conversationId)?.title ||
+                  t("chat.history.untitled");
+                toast.error(t("chat.errors.backgroundStreamFailed", { title: convTitle }));
               }
               activeStreamsRef.current.delete(session.tempKey);
               if (session.conversationId) {
@@ -1557,6 +1701,42 @@ export default function ChatPage({
         session.isStreamCompleted = true;
         session.finalized = true;
         lastFinalizedAtRef.current = Date.now();
+        const isApiError = err instanceof ApiError;
+        const errText = isApiError
+          ? `❌ ${err.message}`
+          : `❌ ${t("chat.message.networkFailed", { reason: err?.message || err })}`;
+        const partialContent = (session.targetContent || session.displayedContent || "").trim();
+        const combinedContent = partialContent
+          ? `${partialContent}\n\n---\n\n${errText}`
+          : errText;
+        const assistantMsgId = `err_asst_${Date.now()}`;
+        const parentMsgId = session.userMessage?.id;
+        const errMessage: Message = {
+          role: "assistant",
+          id: assistantMsgId,
+          parent_id: parentMsgId,
+          content: combinedContent,
+          model: session.model || currentModel,
+          search_results:
+            session.searchResults && session.searchResults.length > 0
+              ? session.searchResults
+              : undefined,
+          toolInvocations:
+            session.toolInvocations && session.toolInvocations.length > 0
+              ? [...session.toolInvocations]
+              : undefined,
+          generatedImages:
+            session.generatedImages && session.generatedImages.length > 0
+              ? [...session.generatedImages]
+              : undefined,
+          generatedVideos:
+            session.generatedVideos && session.generatedVideos.length > 0
+              ? [...session.generatedVideos]
+              : undefined,
+          finish_reason: "error",
+          created_at: new Date().toISOString(),
+        };
+
         if (isSessionActive(session)) {
           clearStreamIntervals();
           setIsStreaming(false);
@@ -1565,48 +1745,17 @@ export default function ChatPage({
           setStreamingContent("");
           setSearchStatus({ state: "idle" });
           setStreamingSearchResults(null);
-          const isApiError = err instanceof ApiError;
-          const errText = isApiError
-            ? `❌ ${err.message}`
-            : `❌ ${t("chat.message.networkFailed", { reason: err?.message || err })}`;
-          const partialContent = (session.targetContent || session.displayedContent || "").trim();
-          const combinedContent = partialContent
-            ? `${partialContent}\n\n---\n\n${errText}`
-            : errText;
-          const assistantMsgId = `err_asst_${Date.now()}`;
-          const parentMsgId = session.userMessage?.id;
           setSelectedLeafId(assistantMsgId);
           if (parentMsgId) {
             setBranchSelections((prev) => ({ ...prev, [parentMsgId]: assistantMsgId }));
           }
-          setMessages((prev) => [
-            ...prev,
-            {
-              role: "assistant",
-              id: assistantMsgId,
-              parent_id: parentMsgId,
-              content: combinedContent,
-              model: session.model || currentModel,
-              search_results:
-                session.searchResults && session.searchResults.length > 0
-                  ? session.searchResults
-                  : undefined,
-              toolInvocations:
-                session.toolInvocations && session.toolInvocations.length > 0
-                  ? [...session.toolInvocations]
-                  : undefined,
-              generatedImages:
-                session.generatedImages && session.generatedImages.length > 0
-                  ? [...session.generatedImages]
-                  : undefined,
-              generatedVideos:
-                session.generatedVideos && session.generatedVideos.length > 0
-                  ? [...session.generatedVideos]
-                  : undefined,
-              finish_reason: "error",
-              created_at: new Date().toISOString(),
-            },
-          ]);
+          setMessages((prev) => [...prev, errMessage]);
+        } else if (session.conversationId) {
+          failedStreamErrorsRef.current.set(session.conversationId, errMessage);
+          const convTitle =
+            conversations.find((c) => c.id === session.conversationId)?.title ||
+            t("chat.history.untitled");
+          toast.error(t("chat.errors.backgroundStreamFailed", { title: convTitle }));
         }
         activeStreamsRef.current.delete(session.tempKey);
         if (session.conversationId) {
@@ -1803,12 +1952,22 @@ export default function ChatPage({
   const deepLinkHandledRef = useRef(false);
   useEffect(() => {
     if (deepLinkHandledRef.current) return;
-    if (!initialConversationId || loadingConversations) return;
+    if (loadingConversations) return;
     deepLinkHandledRef.current = true;
-    if (conversations.some((c) => c.id === initialConversationId)) {
-      selectConversation(initialConversationId);
+    const targetId =
+      initialConversationId ||
+      (typeof window !== "undefined" ? sessionStorage.getItem("apiapia_active_conversation_id") : null);
+    if (targetId && conversations.some((c) => c.id === targetId)) {
+      selectConversation(targetId);
+    } else if (!initialConversationId && targetId) {
+      try {
+        sessionStorage.removeItem("apiapia_active_conversation_id");
+      } catch (_) {}
     }
   }, [initialConversationId, loadingConversations, conversations]);
+
+  handleNewChatRef.current = handleNewChat;
+  handleStopGeneratingRef.current = handleStopGenerating;
 
   if (loading || !user) {
     return <FullPageSkeleton variant="chat" />;
@@ -1839,6 +1998,7 @@ export default function ChatPage({
           onReorderPinned={handleReorderPinned}
           loading={loadingConversations}
           streamingIds={streamingConversationIds}
+          searchInputRef={sidebarSearchInputRef}
         />
 
         {(() => {
@@ -1983,7 +2143,25 @@ export default function ChatPage({
 
         {showSpaTab("settings") && (
           <div className="relative flex-1 overflow-hidden md:hidden">
-            <SettingsView isMobileSpa onSelectMobileTab={handleSelectMobileTab} active />
+            <SettingsView
+              isMobileSpa
+              onSelectMobileTab={handleSelectMobileTab}
+              active
+              onDirtyChange={(dirty) => {
+                settingsDirtyRef.current = dirty;
+              }}
+              onSettingsSaved={(saved) => {
+                if (saved.default_model) {
+                  defaultModelRef.current = saved.default_model;
+                  if (!activeIdRef.current && messagesRef.current.length === 0) {
+                    setCurrentModel(saved.default_model);
+                  }
+                }
+                setMemoryEnabled(saved.memory_enabled);
+                if (saved.image_model) setImageModel(saved.image_model);
+                if (saved.video_model) setVideoModel(saved.video_model);
+              }}
+            />
           </div>
         )}
 
@@ -2004,6 +2182,7 @@ export default function ChatPage({
         onNewChat={handleNewChat}
         className={cn(isKeyboardOpen && "hidden")}
       />
+      {confirmState.dialog}
     </div>
   );
 }

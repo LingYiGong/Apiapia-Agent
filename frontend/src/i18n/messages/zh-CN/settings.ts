@@ -1,6 +1,9 @@
 export default {
   title: "偏好设置",
   adminBadge: "管理员",
+  unsavedLeaveTitle: "有未保存的设置更改",
+  unsavedLeaveDesc: "离开当前页面将丢失尚未保存的设置修改，确定继续吗？",
+  unsavedLeaveConfirm: "放弃更改并离开",
 
   appearance: {
     label: "界面外观",

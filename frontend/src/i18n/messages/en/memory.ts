@@ -68,6 +68,7 @@ export default {
     saving: "Saving…",
     done: "Done",
     saved: "Memory updated",
+    unsavedConfirm: "Discard unsaved changes to this memory?",
     failed: "Could not update the memory",
   },
 

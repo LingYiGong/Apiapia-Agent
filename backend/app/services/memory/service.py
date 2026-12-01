@@ -1,5 +1,6 @@
 import os
 import logging
+import threading
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional, Tuple
 from app.core.config import settings
@@ -19,6 +20,7 @@ class MemoryService:
 
     def __init__(self):
         self._memory_instances: Dict[str, Any] = {}
+        self._instances_lock = threading.Lock()
         self._last_init_error: Optional[str] = None
 
     def is_configured(self) -> bool:
@@ -106,18 +108,21 @@ class MemoryService:
         if cache_key in self._memory_instances:
             return self._memory_instances[cache_key]
 
-        try:
-            from mem0 import Memory
-            config = self._get_config(memory_model=memory_model)
-            logger.info("Initializing Mem0 OSS 2.2.1 (model=%s) with pgvector store at %s:%s", cache_key, settings.POSTGRES_HOST, settings.POSTGRES_PORT)
-            instance = Memory.from_config(config)
-            self._memory_instances[cache_key] = instance
-            self._last_init_error = None
-            return instance
-        except Exception as e:
-            logger.error("Failed to initialize Mem0 instance for model %s: %s", cache_key, str(e), exc_info=True)
-            self._last_init_error = str(e)
-            return None
+        with self._instances_lock:
+            if cache_key in self._memory_instances:
+                return self._memory_instances[cache_key]
+            try:
+                from mem0 import Memory
+                config = self._get_config(memory_model=memory_model)
+                logger.info("Initializing Mem0 OSS 2.2.1 (model=%s) with pgvector store at %s:%s", cache_key, settings.POSTGRES_HOST, settings.POSTGRES_PORT)
+                instance = Memory.from_config(config)
+                self._memory_instances[cache_key] = instance
+                self._last_init_error = None
+                return instance
+            except Exception as e:
+                logger.error("Failed to initialize Mem0 instance for model %s: %s", cache_key, str(e), exc_info=True)
+                self._last_init_error = str(e)
+                return None
 
     def add_memory(
         self,

@@ -1,6 +1,9 @@
 export default {
   title: "環境設定",
   adminBadge: "管理者",
+  unsavedLeaveTitle: "未保存の変更があります",
+  unsavedLeaveDesc: "このページを離れると保存されていない設定が失われます。移動してもよろしいですか？",
+  unsavedLeaveConfirm: "破棄して移動",
 
   appearance: {
     label: "外観",

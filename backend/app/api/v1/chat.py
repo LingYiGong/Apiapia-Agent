@@ -15,13 +15,13 @@ from sqlalchemy import select
 from app.core.database import get_db, AsyncSessionLocal
 from app.core.config import settings as app_settings
 from app.core.errors import ApiError
-from app.core.i18n import get_locale, language_name
+from app.core.i18n import get_locale, language_name, tr
 from app.models.user import User
-from app.models.conversation import Conversation, Message
+from app.models.conversation import Conversation, Message, MediaAsset
 from app.models.setting import UserSetting
 from app.schemas.chat import ChatRequest
 from app.api.v1.deps import get_current_user
-from app.services.catalog import check_user_can_use_model, has_full_model_access
+from app.services.catalog import check_user_can_use_model, has_full_model_access, get_model_context_length
 from app.services.llm.factory import get_llm_provider, detect_provider
 from app.services.memory.retrieval import (
     retrieve_relevant_memories,
@@ -50,7 +50,7 @@ from app.services.deterministic import evaluate_deterministic_context
 from app.services.context_manager import (
     sanitize_untrusted_content,
     assemble_quoted_reply_prompt,
-    truncate_conversation_history_by_budget,
+    truncate_conversation_history_with_stats,
     normalize_messages_payload,
     apply_prompt_cache_markers,
     append_system_context,
@@ -61,6 +61,49 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 logger = logging.getLogger("chat_api")
 _background_persist_tasks: set = set()
+
+
+async def drain_background_tasks(timeout: float = 10.0) -> None:
+    """Wait for pending background persistence tasks to finish before server shutdown."""
+    pending = [t for t in list(_background_persist_tasks) if not t.done()]
+    if not pending:
+        return
+    logger.info("Draining %d background persistence task(s) (timeout=%.1fs)...", len(pending), timeout)
+    done, still_pending = await asyncio.wait(pending, timeout=timeout)
+    for task in done:
+        try:
+            exc = task.exception()
+            if exc:
+                logger.warning("Background persistence task ended with error during drain: %s", exc)
+        except asyncio.CancelledError:
+            pass
+    if still_pending:
+        logger.warning("%d background persistence task(s) did not finish within %.1fs; cancelling.", len(still_pending), timeout)
+        for task in still_pending:
+            task.cancel()
+
+
+def _format_llm_error(exc: Exception) -> tuple[str, str]:
+    """Map an upstream LLM exception to (error_code, localized_message)."""
+    status_code = getattr(exc, "status_code", None)
+    raw_msg = str(exc or "")
+    lower_msg = raw_msg.lower()
+
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or "timeout" in lower_msg or "timed out" in lower_msg:
+        return "LLM_ERROR_TIMEOUT", tr("LLM_ERROR_TIMEOUT")
+    if status_code in (401, 403) or "invalid api key" in lower_msg or "authentication" in lower_msg or "unauthorized" in lower_msg:
+        return "LLM_ERROR_AUTH", tr("LLM_ERROR_AUTH")
+    if status_code == 402 or "insufficient" in lower_msg or "credit" in lower_msg or "quota" in lower_msg or "billing" in lower_msg:
+        return "LLM_ERROR_QUOTA", tr("LLM_ERROR_QUOTA")
+    if status_code == 429 or "rate limit" in lower_msg or "too many requests" in lower_msg:
+        return "LLM_ERROR_RATE_LIMIT", tr("LLM_ERROR_RATE_LIMIT")
+    if status_code == 400 and any(k in lower_msg for k in ("context_length", "context length", "maximum context", "too many tokens", "max_tokens")):
+        return "LLM_ERROR_CONTEXT_LENGTH", tr("LLM_ERROR_CONTEXT_LENGTH")
+    if status_code in (500, 502, 503, 504):
+        return "LLM_ERROR_UPSTREAM", tr("LLM_ERROR_UPSTREAM", detail=f"HTTP {status_code}")
+
+    detail = raw_msg.strip().splitlines()[0][:240] if raw_msg.strip() else type(exc).__name__
+    return "LLM_ERROR_GENERIC", tr("LLM_ERROR_GENERIC", detail=detail)
 
 DEFAULT_CONVERSATION_TITLES = frozenset({
     "新建对话",
@@ -780,6 +823,8 @@ async def chat_stream(
     regen_user_msg = None
     recent_msgs = []
     all_conv_msgs = []
+    context_truncated = False
+    dropped_messages_count = 0
 
     # A regeneration request must still be resolved to its original user message even
     # in single-turn mode, otherwise the same question is inserted a second time and
@@ -809,20 +854,30 @@ async def chat_stream(
             should_generate_title = True
 
         if not single_turn_mode:
-            if target_parent_id and all_conv_msgs:
+            walk_start_id = target_parent_id
+            if not walk_start_id and all_conv_msgs and not (regen_user_msg and regen_user_msg.parent_id is None):
+                walk_start_id = all_conv_msgs[-1].id
+
+            if walk_start_id and all_conv_msgs:
                 branch_chain = []
-                curr = target_parent_id
+                curr = walk_start_id
                 visited = set()
                 while curr and curr in msg_map and curr not in visited:
                     visited.add(curr)
                     node = msg_map[curr]
                     branch_chain.append(node)
                     curr = getattr(node, "parent_id", None)
-                chronological_raw_msgs = list(reversed(branch_chain)) if branch_chain else all_conv_msgs[-100:]
+                chronological_raw_msgs = list(reversed(branch_chain)) if branch_chain else []
             else:
-                chronological_raw_msgs = all_conv_msgs[-100:]
+                chronological_raw_msgs = []
 
-            recent_msgs = truncate_conversation_history_by_budget(chronological_raw_msgs, max_tokens=24576)
+            model_ctx_len = get_model_context_length(model_to_use)
+            history_budget = min(max(int(model_ctx_len * 0.6), 4096), 65536) if model_ctx_len else 24576
+            recent_msgs, dropped_messages_count, _ = truncate_conversation_history_with_stats(
+                chronological_raw_msgs,
+                max_tokens=history_budget,
+            )
+            context_truncated = dropped_messages_count > 0
 
     # 5. Retrieve relevant long-term memories if enabled (with score threshold & contextual enrichment)
     retrieved_memories = []
@@ -994,10 +1049,13 @@ async def chat_stream(
                 "text": extracted[:20000]
             })
 
+    uploaded_image_ids: List[str] = []
     for img in parsed_images:
         stored = store_uploaded_image(img["data_url"], img.get("name") or "图片")
         if stored:
             stored_attachments.append(stored)
+            if stored.get("id"):
+                uploaded_image_ids.append(stored["id"])
             saved_content_parts.append(
                 f"![{stored['name']}]({MEDIA_IMAGE_PATH_PREFIX}{stored['id']})"
             )
@@ -1036,16 +1094,27 @@ async def chat_stream(
             created_at=user_created_at
         )
         db.add(user_msg_record)
+        await db.flush()
+        for img_id in uploaded_image_ids:
+            db.add(MediaAsset(
+                id=img_id,
+                user_id=user_id,
+                conversation_id=conv_id,
+                message_id=user_msg_record.id,
+                kind="image",
+            ))
 
     # If editing/regenerating the root turn in a 1-turn conversation, also refresh the title
     if not single_turn_mode and effective_user_parent_id is None and len(all_conv_msgs) <= 2:
         should_generate_title = True
 
     conv_rec = await db.get(Conversation, conv_id)
+    initial_conv_title = ""
     if conv_rec:
         conv_rec.last_message_at = user_created_at
         if (conv_rec.title or "").strip() in DEFAULT_CONVERSATION_TITLES:
             conv_rec.title = _build_initial_title(chat_req.message, chat_req.attachments, parsed_docs)
+        initial_conv_title = (conv_rec.title or "").strip()
 
     await db.commit()
     # Explicitly release the db connection back to the pool before starting
@@ -1373,6 +1442,8 @@ async def chat_stream(
                 "search_results": search_results if search_results else None,
                 "search_query": search_query if need_search else None,
                 "search_answer": search_answer,
+                "context_truncated": context_truncated,
+                "dropped_messages_count": dropped_messages_count,
                 "created_at": user_created_at.isoformat()
             }
             yield f"data: {json.dumps(meta_chunk, ensure_ascii=False, default=str)}\n\n"
@@ -1412,6 +1483,8 @@ async def chat_stream(
             )
 
             next_token_task = asyncio.create_task(token_iter.__anext__())
+            idle_seconds = 0
+            max_idle_seconds = 180
 
             try:
                 while True:
@@ -1420,7 +1493,11 @@ async def chat_stream(
                         # Using asyncio.shield prevents wait_for's timeout from cancelling the
                         # underlying stream task while deep reasoning models are generating thoughts.
                         token = await asyncio.wait_for(asyncio.shield(next_token_task), timeout=15.0)
+                        idle_seconds = 0
                     except asyncio.TimeoutError:
+                        idle_seconds += 15
+                        if idle_seconds >= max_idle_seconds:
+                            raise TimeoutError(f"LLM stream idle timeout after {idle_seconds}s")
                         yield ": keep-alive\n\n"
                         continue
                     except StopAsyncIteration:
@@ -1654,32 +1731,28 @@ async def chat_stream(
 
         except Exception as e:
             finish_reason = "error"
-            # EXTRACT ALL BACKEND ERROR DETAILS
-            error_type = type(e).__name__
-            error_message = str(e)
-            details = [f"**❌ 模型调用失败 [{error_type}]**\n\n{error_message}"]
-
-            # Extract HTTP status and raw response body if available (e.g., from OpenAI/OpenRouter APIError)
-            if hasattr(e, "status_code"):
-                details.append(f"**HTTP 状态码**: `{getattr(e, 'status_code')}`")
-            if hasattr(e, "response") and hasattr(e.response, "text"):
-                details.append(f"**供应商返回原始信息**:\n```json\n{e.response.text}\n```")
-            elif hasattr(e, "body") and getattr(e, "body"):
-                body_content = getattr(e, "body")
-                details.append(f"**供应商响应内容**:\n```json\n{json.dumps(body_content, ensure_ascii=False, indent=2)}\n```")
-            elif hasattr(e, "message") and getattr(e, "message") != error_message:
-                details.append(f"**详细描述**: {getattr(e, 'message')}")
-
-            error_text = "\n\n".join(details)
-            logger.error("Error during LLM streaming for user %s: %s", user_id, error_text, exc_info=True)
+            error_code, friendly_msg = _format_llm_error(e)
+            error_text = f"**❌ {friendly_msg}**"
+            logger.error(
+                "Error during LLM streaming for user %s (code=%s, type=%s): %s",
+                user_id, error_code, type(e).__name__, e, exc_info=True,
+            )
 
             error_payload = {
                 "type": "error",
                 "conversation_id": conv_id,
                 "error": error_text,
+                "error_code": error_code,
                 "finish_reason": finish_reason,
             }
             yield f"data: {json.dumps(error_payload, ensure_ascii=False)}\n\n"
+
+        # Ensure <think> tag is cleanly closed even if the stream was aborted/errored mid-thought
+        if in_thinking:
+            full_assistant_reply.append("\n</think>\n\n")
+            in_thinking = False
+            if thinking_end_time is None:
+                thinking_end_time = time.time()
 
         # 9. Calculate latency, reply time and accurate token stats
         duration_ms = max(20, int((time.time() - start_time) * 1000))
@@ -1737,44 +1810,77 @@ async def chat_stream(
         safe_search_query = (search_query[:255] if search_query else None) if need_search else None
         safe_finish_reason = (finish_reason[:20] if finish_reason else "stop")
 
-        async def _save_assistant_reply() -> Optional[str]:
-            try:
-                async with AsyncSessionLocal() as save_db:
-                    # Update conversation updated_at so latest chat is at the top
-                    c_stmt = select(Conversation).where(Conversation.id == conv_id)
-                    c_rec = (await save_db.execute(c_stmt)).scalar_one_or_none()
-                    if c_rec:
-                        c_rec.updated_at = reply_created_at
-                        c_rec.last_message_at = reply_created_at
+        last_persist_error: Optional[str] = None
 
-                    assistant_msg_record = Message(
-                        conversation_id=conv_id,
-                        role="assistant",
-                        content=assistant_content,
-                        model=recorded_model_name,
-                        parent_id=user_msg_record.id,
-                        token_usage=total_tokens,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        duration_ms=duration_ms,
-                        thinking_duration_ms=thinking_duration_ms,
-                        finish_reason=safe_finish_reason,
-                        search_results=json.dumps(search_results, ensure_ascii=False) if search_results else None,
-                        search_query=safe_search_query,
-                        tool_invocations=json.dumps(tool_invocations, ensure_ascii=False) if tool_invocations else None,
-                        generated_images=json.dumps(generated_images, ensure_ascii=False) if generated_images else None,
-                        generated_videos=json.dumps(generated_videos, ensure_ascii=False) if generated_videos else None,
-                        created_at=reply_created_at
+        async def _save_assistant_reply() -> Optional[str]:
+            nonlocal last_persist_error
+            retry_delays = (0.0, 0.25, 0.75)
+            for attempt, delay in enumerate(retry_delays, 1):
+                if delay > 0:
+                    await asyncio.sleep(delay)
+                try:
+                    async with AsyncSessionLocal() as save_db:
+                        # Update conversation updated_at so latest chat is at the top
+                        c_stmt = select(Conversation).where(Conversation.id == conv_id)
+                        c_rec = (await save_db.execute(c_stmt)).scalar_one_or_none()
+                        if c_rec:
+                            c_rec.updated_at = reply_created_at
+                            c_rec.last_message_at = reply_created_at
+
+                        assistant_msg_record = Message(
+                            conversation_id=conv_id,
+                            role="assistant",
+                            content=assistant_content,
+                            model=recorded_model_name,
+                            parent_id=user_msg_record.id,
+                            token_usage=total_tokens,
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
+                            duration_ms=duration_ms,
+                            thinking_duration_ms=thinking_duration_ms,
+                            finish_reason=safe_finish_reason,
+                            search_results=json.dumps(search_results, ensure_ascii=False) if search_results else None,
+                            search_query=safe_search_query,
+                            tool_invocations=json.dumps(tool_invocations, ensure_ascii=False) if tool_invocations else None,
+                            generated_images=json.dumps(generated_images, ensure_ascii=False) if generated_images else None,
+                            generated_videos=json.dumps(generated_videos, ensure_ascii=False) if generated_videos else None,
+                            created_at=reply_created_at
+                        )
+                        save_db.add(assistant_msg_record)
+                        await save_db.flush()
+
+                        for img_item in generated_images:
+                            img_id = img_item.get("id") if isinstance(img_item, dict) else None
+                            if img_id:
+                                save_db.add(MediaAsset(
+                                    id=img_id,
+                                    user_id=user_id,
+                                    conversation_id=conv_id,
+                                    message_id=assistant_msg_record.id,
+                                    kind="image",
+                                ))
+                        for vid_item in generated_videos:
+                            vid_id = vid_item.get("id") if isinstance(vid_item, dict) else None
+                            if vid_id:
+                                save_db.add(MediaAsset(
+                                    id=vid_id,
+                                    user_id=user_id,
+                                    conversation_id=conv_id,
+                                    message_id=assistant_msg_record.id,
+                                    kind="video",
+                                ))
+
+                        await save_db.commit()
+                        last_persist_error = None
+                        return assistant_msg_record.id
+                except Exception as persist_err:
+                    last_persist_error = str(persist_err)
+                    logger.warning(
+                        "Attempt %d/%d to persist assistant reply for conversation %s failed: %s",
+                        attempt, len(retry_delays), conv_id, persist_err,
+                        exc_info=(attempt == len(retry_delays)),
                     )
-                    save_db.add(assistant_msg_record)
-                    await save_db.commit()
-                    return assistant_msg_record.id
-            except Exception as persist_err:
-                logger.error(
-                    "Failed to persist assistant reply for conversation %s: %s",
-                    conv_id, persist_err, exc_info=True,
-                )
-                return None
+            return None
 
         is_successful_turn = bool(
             assistant_content.strip()
@@ -1809,9 +1915,12 @@ async def chat_stream(
                             t_stmt = select(Conversation).where(Conversation.id == conv_id)
                             t_rec = (await title_db.execute(t_stmt)).scalar_one_or_none()
                             if t_rec:
-                                t_rec.title = persisted
-                                await title_db.commit()
-                        return persisted
+                                current_title = (t_rec.title or "").strip()
+                                if current_title == initial_conv_title or current_title in DEFAULT_CONVERSATION_TITLES:
+                                    t_rec.title = persisted
+                                    await title_db.commit()
+                                    return persisted
+                                return None
                 except Exception as title_err:
                     logger.warning("Failed to generate conversation title: %s", title_err)
                 return None
@@ -1877,7 +1986,7 @@ async def chat_stream(
                                     await mem_db.commit()
                     return facts or []
                 except Exception as mem_err:
-                    logger.debug("Memory extraction background task skipped/failed: %s", mem_err)
+                    logger.warning("Memory extraction background task skipped/failed: %s", mem_err)
                     return []
 
             memory_task = asyncio.create_task(_run_and_persist_memory())
@@ -1900,10 +2009,13 @@ async def chat_stream(
         assistant_saved_event.set()
 
         # Signal completion with complete metadata (only emit done if stream finished without unrecoverable error)
+        persisted_ok = bool(assistant_message_id) or not assistant_content.strip() or finish_reason == "abort"
         done_payload = {
             "type": "done",
             "conversation_id": conv_id,
             "message_id": assistant_message_id,
+            "persisted": persisted_ok,
+            **({"persist_error": last_persist_error} if not persisted_ok and last_persist_error else {}),
             "parent_id": user_msg_record.id,
             "content": assistant_content,
             "model": recorded_model_name,
@@ -1930,9 +2042,11 @@ async def chat_stream(
             if title_task is not None:
                 try:
                     # Shield so client disconnect after 'done' never cancels DB title persistence
-                    new_title = await asyncio.shield(title_task)
+                    new_title = await asyncio.wait_for(asyncio.shield(title_task), timeout=8.0)
                     if new_title and yield_allowed:
                         yield f"data: {json.dumps({'type': 'title', 'conversation_id': conv_id, 'title': new_title}, ensure_ascii=False)}\n\n"
+                except asyncio.TimeoutError:
+                    logger.info("Title generation still running in background for conversation %s", conv_id)
                 except (asyncio.CancelledError, GeneratorExit):
                     yield_allowed = False
                     was_cancelled = True
@@ -2028,23 +2142,36 @@ async def get_followup_suggestions(
     if not conv or conv.user_id != current_user.id or conv.is_deleted:
         raise ApiError(status_code=status.HTTP_404_NOT_FOUND, code="CONVERSATION_NOT_FOUND")
 
-    stmt = (
-        select(Message)
-        .where(Message.conversation_id == req.conversation_id)
-        .order_by(Message.created_at.desc())
-        .limit(2)
-    )
-    msgs = (await db.execute(stmt)).scalars().all()
-    if not msgs:
-        return []
-
     user_text = ""
     assistant_text = ""
-    for m in reversed(msgs):
-        if m.role == "user":
-            user_text = m.content
-        elif m.role == "assistant":
-            assistant_text = m.content
+    if req.message_id:
+        target_msg = await db.get(Message, req.message_id)
+        if not target_msg or target_msg.conversation_id != req.conversation_id:
+            return []
+        if target_msg.role == "assistant":
+            assistant_text = target_msg.content
+            if target_msg.parent_id:
+                parent_msg = await db.get(Message, target_msg.parent_id)
+                if parent_msg and parent_msg.conversation_id == req.conversation_id:
+                    user_text = parent_msg.content
+        elif target_msg.role == "user":
+            user_text = target_msg.content
+    else:
+        stmt = (
+            select(Message)
+            .where(Message.conversation_id == req.conversation_id)
+            .order_by(Message.created_at.desc())
+            .limit(2)
+        )
+        msgs = (await db.execute(stmt)).scalars().all()
+        if not msgs:
+            return []
+
+        for m in reversed(msgs):
+            if m.role == "user":
+                user_text = m.content
+            elif m.role == "assistant":
+                assistant_text = m.content
 
     if not assistant_text:
         return []

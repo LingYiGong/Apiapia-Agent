@@ -11,7 +11,7 @@ from app.core.i18n import tr
 from app.models.user import User
 from app.models.conversation import Conversation, Message
 from app.api.v1.deps import get_current_user, get_current_admin
-from app.api.v1.conversations import _purge_message_media
+from app.api.v1.conversations import _collect_message_media_paths
 
 logger = logging.getLogger("stats")
 router = APIRouter(prefix="/stats", tags=["stats"])
@@ -667,17 +667,21 @@ async def purge_admin_user_deleted_conversations(
         )
     ).scalars().all()
     message_count = 0
+    media_paths_to_delete: List[str] = []
     for conv in convs:
         messages = (
             await db.execute(select(Message).where(Message.conversation_id == conv.id))
         ).scalars().all()
         for message in messages:
-            _purge_message_media(message)
+            media_paths_to_delete.extend(_collect_message_media_paths(message))
             await db.delete(message)
             message_count += 1
         await db.delete(conv)
 
     await db.commit()
+    from app.services.media_storage import media_storage
+    for path in media_paths_to_delete:
+        media_storage.delete(path)
     logger.info(
         "Admin %s permanently purged %d deleted conversations (%d messages) for user %s",
         admin_user.id, len(convs), message_count, user_id,

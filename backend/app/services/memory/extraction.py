@@ -2,6 +2,7 @@ import re
 import json
 import logging
 import asyncio
+import threading
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional, Tuple
 
@@ -19,6 +20,7 @@ DEDUP_SIMILARITY_THRESHOLD = 0.88  # cosine similarity above which we consider t
 
 # ── LLM client helper with connection reuse ──────────────────────────────────
 _client_cache: Dict[Tuple[str, str], Any] = {}
+_client_cache_lock = threading.Lock()
 
 def _get_llm_client(memory_model: str = "gpt-4o-mini") -> Tuple[Optional[Any], str]:
     """Return (OpenAI-compatible client, resolved_model) with connection caching."""
@@ -32,11 +34,13 @@ def _get_llm_client(memory_model: str = "gpt-4o-mini") -> Tuple[Optional[Any], s
 
         cache_key = (credential["api_key"], credential["base_url"] or "")
         if cache_key not in _client_cache:
-            _client_cache[cache_key] = OpenAI(
-                api_key=credential["api_key"],
-                base_url=credential["base_url"],
-                timeout=60.0,
-            )
+            with _client_cache_lock:
+                if cache_key not in _client_cache:
+                    _client_cache[cache_key] = OpenAI(
+                        api_key=credential["api_key"],
+                        base_url=credential["base_url"],
+                        timeout=60.0,
+                    )
 
         return _client_cache[cache_key], model
 

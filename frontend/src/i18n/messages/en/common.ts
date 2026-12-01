@@ -30,6 +30,7 @@ export default {
 
   error: {
     operationFailed: "Something went wrong",
+    copyFailed: "Copy failed, please copy manually",
   },
 
   a11y: {

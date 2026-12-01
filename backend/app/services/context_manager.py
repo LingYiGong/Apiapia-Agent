@@ -48,13 +48,13 @@ def assemble_quoted_reply_prompt(quoted_content: str, quoted_msg_id: Optional[st
     )
 
 
-def truncate_conversation_history_by_budget(
+def truncate_conversation_history_with_stats(
     messages: List[Any],
     max_tokens: int = DEFAULT_MAX_HISTORY_TOKENS,
-) -> List[Any]:
-    """Select newest messages within ``max_tokens`` in chronological order, starting on a user turn."""
+) -> tuple[List[Any], int, int]:
+    """Select newest messages within ``max_tokens`` in chronological order, returning (kept, dropped_count, estimated_tokens)."""
     if not messages:
-        return []
+        return [], 0, 0
 
     # 1. Normalize input to chronological order (oldest -> newest)
     sorted_messages = list(messages)
@@ -119,7 +119,24 @@ def truncate_conversation_history_by_budget(
         else:
             break
 
-    return collected
+    total_eligible = sum(
+        1 for msg in sorted_messages
+        if not (
+            (getattr(msg, "finish_reason", None) if not isinstance(msg, dict) else msg.get("finish_reason")) == "error"
+            or str(getattr(msg, "content", "") if not isinstance(msg, dict) else msg.get("content", "")).startswith("**❌ 模型调用失败")
+        )
+    )
+    dropped_count = max(0, total_eligible - len(collected))
+    return collected, dropped_count, budget_used
+
+
+def truncate_conversation_history_by_budget(
+    messages: List[Any],
+    max_tokens: int = DEFAULT_MAX_HISTORY_TOKENS,
+) -> List[Any]:
+    """Select newest messages within ``max_tokens`` in chronological order, starting on a user turn."""
+    kept, _, _ = truncate_conversation_history_with_stats(messages, max_tokens=max_tokens)
+    return kept
 
 
 def _merge_message_contents(prev_content: Any, curr_content: Any) -> Any:

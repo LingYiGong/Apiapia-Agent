@@ -29,6 +29,7 @@ import {
   Check,
   Clock,
   Copy,
+  Globe,
   Loader2,
   Palette,
   PenLine,
@@ -43,6 +44,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
+import { getToolArgsSummary, getToolLabel, isBrowserTool } from "./toolLabels";
 import type { Message } from "@/types";
 
 /** 单条消息气泡（Markdown 与富媒体渲染见 ./markdown）。 */
@@ -458,47 +460,51 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     </span>
                   </summary>
                   <div className="space-y-1.5 border-t border-border/40 p-2">
-                    {msg.toolInvocations.map((tool) => (
-                      <div
-                        key={tool.toolCallId}
-                        className="rounded-lg border border-border/60 bg-card p-2 text-xs"
-                      >
-                        <div className="flex items-center justify-between font-medium">
-                          <div className="flex items-center gap-2">
-                            {tool.state === "call" ? (
-                              <RotateCw className="h-3.5 w-3.5 animate-spin text-primary" />
-                            ) : tool.toolName === "image_generation" ? (
-                              <Palette className="h-3.5 w-3.5 text-primary" />
-                            ) : tool.toolName === "video_generation" ? (
-                              <Video className="h-3.5 w-3.5 text-primary" />
-                            ) : (
-                              <Cpu className="h-3.5 w-3.5 text-primary" />
-                            )}
-                            <span className="font-semibold text-foreground">
-                              {tool.toolName === "search" || tool.toolName === "web_search"
-                                ? t("chat.message.toolSearch")
-                                : tool.toolName === "image_generation"
-                                ? t("chat.message.toolImage")
-                                : tool.toolName === "video_generation"
-                                ? t("chat.message.toolVideo")
-                                : t("chat.message.toolOther", { name: tool.toolName })}
+                    {msg.toolInvocations.map((tool) => {
+                      const summary = getToolArgsSummary(tool);
+                      return (
+                        <div
+                          key={tool.toolCallId}
+                          className="rounded-lg border border-border/60 bg-card p-2 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2 font-medium">
+                            <div className="flex min-w-0 items-center gap-2">
+                              {tool.state === "call" ? (
+                                <RotateCw className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+                              ) : isBrowserTool(tool.toolName) ? (
+                                <Globe className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              ) : tool.toolName === "image_generation" ? (
+                                <Palette className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              ) : tool.toolName === "video_generation" ? (
+                                <Video className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              ) : (
+                                <Cpu className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              )}
+                              <span className="shrink-0 font-semibold text-foreground">
+                                {getToolLabel(tool.toolName, t)}
+                              </span>
+                              {summary && (
+                                <span className="truncate font-mono text-2xs text-muted-foreground" title={summary}>
+                                  {summary}
+                                </span>
+                              )}
+                            </div>
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                              {tool.state === "call" ? t("chat.message.toolRunning") : t("chat.message.toolDone")}
                             </span>
                           </div>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {tool.state === "call" ? t("chat.message.toolRunning") : t("chat.message.toolDone")}
-                          </span>
+                          {tool.state === "result" && tool.result && (
+                            <div className="mt-1.5 max-h-48 overflow-y-auto rounded-md bg-surface-2/60 p-2 font-mono text-2xs leading-relaxed text-muted-foreground break-words select-text border border-border/30">
+                              <pre className="whitespace-pre-wrap font-mono text-2xs">
+                                {typeof tool.result === "string"
+                                  ? tool.result
+                                  : JSON.stringify(tool.result, null, 2)}
+                              </pre>
+                            </div>
+                          )}
                         </div>
-                        {tool.state === "result" && tool.result && (
-                          <div className="mt-1.5 max-h-48 overflow-y-auto rounded-md bg-surface-2/60 p-2 font-mono text-2xs leading-relaxed text-muted-foreground break-words select-text border border-border/30">
-                            <pre className="whitespace-pre-wrap font-mono text-2xs">
-                              {typeof tool.result === "string"
-                                ? tool.result
-                                : JSON.stringify(tool.result, null, 2)}
-                            </pre>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </details>
               )}

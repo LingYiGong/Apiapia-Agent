@@ -106,6 +106,13 @@ class Settings(BaseSettings):
     SPEECH_MAX_AUDIO_BYTES: int = 25 * 1024 * 1024
     SPEECH_MAX_TEXT_CHARS: int = 4000
 
+    # Agent Loop & Built-in Headless Browser (Playwright)
+    AGENT_LOOP_ENABLED: bool = True
+    AGENT_MAX_STEPS: int = 10
+    BROWSER_ENABLED: bool = True
+    BROWSER_MAX_CONCURRENT_SESSIONS: int = 4
+    BROWSER_ACTION_TIMEOUT_MS: int = 25000
+
     model_config = SettingsConfigDict(
         case_sensitive=True,
         env_file=".env",

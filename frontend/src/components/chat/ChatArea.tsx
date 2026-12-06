@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
-import { Message, AttachmentItem, SearchResultItem } from "@/types";
+import { Message, AttachmentItem, SearchResultItem, ToolInvocation } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -21,6 +21,7 @@ import { useAudioRecorder, MAX_RECORDING_SECONDS } from "@/hooks/useAudioRecorde
 import { useIsTrialMode } from "@/hooks/useIsTrialMode";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { ChatMessageItem } from "./ChatMessageItem";
+import { getToolArgsSummary, getToolLabel, isBrowserTool } from "./toolLabels";
 import { renderMessageBody, SearchSources } from "./markdown";
 import {
   ArrowUp,
@@ -179,6 +180,7 @@ interface ChatAreaProps {
     count?: number;
   };
   streamingSearchResults?: SearchResultItem[] | null;
+  streamingToolInvocations?: ToolInvocation[];
   loadingMessages?: boolean;
   regenerating?: boolean;
   onRegenerate?: (assistantMessageId: string) => void;
@@ -211,6 +213,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   onToggleWebSearchMode,
   searchStatus = { state: "idle" },
   streamingSearchResults = null,
+  streamingToolInvocations = [],
   loadingMessages = false,
   regenerating = false,
   onRegenerate,
@@ -666,7 +669,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     if (!userScrolledAwayRef.current) {
       scrollToBottom(false, false);
     }
-  }, [streamingContent, isWaitingForFirstToken, streamingSearchResults]);
+  }, [streamingContent, isWaitingForFirstToken, streamingSearchResults, streamingToolInvocations]);
 
   useLayoutEffect(() => {
     if (messages.length === 0) {
@@ -1279,6 +1282,38 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                         </span>
                       )}
                     </div>
+                  ) : streamingToolInvocations.length > 0 ? (
+                    <div className="w-full space-y-1.5">
+                      {streamingToolInvocations.map((tool) => {
+                        const summary = getToolArgsSummary(tool);
+                        return (
+                          <div
+                            key={tool.toolCallId}
+                            className="inline-flex max-w-full items-center gap-1.5 sm:gap-2 rounded-full border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs text-foreground sm:text-sm shadow-2xs select-none mr-1.5"
+                          >
+                            {tool.state === "call" ? (
+                              <RotateCw className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+                            ) : isBrowserTool(tool.toolName) ? (
+                              <Globe className="h-3.5 w-3.5 shrink-0 text-primary" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
+                            )}
+                            <span className="shrink-0 font-medium">{getToolLabel(tool.toolName, t)}</span>
+                            {summary && (
+                              <span className="truncate min-w-0 font-mono text-2xs sm:text-xs text-muted-foreground" title={summary}>
+                                {summary}
+                              </span>
+                            )}
+                            {tool.state === "call" && streamStartedAt && (
+                              <span className="shrink-0 whitespace-nowrap flex items-center gap-1 font-mono text-2xs sm:text-xs opacity-75 tabular-nums text-muted-foreground">
+                                <span className="opacity-40 select-none">·</span>
+                                <ElapsedSeconds startedAt={streamStartedAt} />
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   ) : (
                     <div className="inline-flex max-w-full items-center gap-1.5 sm:gap-2 rounded-full border border-border/60 bg-surface-3/50 px-3 py-1.5 text-xs text-muted-foreground sm:text-sm shadow-2xs select-none">
                       <Sparkles className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
@@ -1300,6 +1335,34 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                       defaultOpen={false}
                       className="mb-3"
                     />
+                  )}
+
+                  {streamingToolInvocations.length > 0 && (
+                    <div className="mb-2.5 flex flex-wrap gap-1.5">
+                      {streamingToolInvocations.map((tool) => {
+                        const summary = getToolArgsSummary(tool);
+                        return (
+                          <div
+                            key={tool.toolCallId}
+                            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-surface-3/40 px-2.5 py-1 text-xs text-muted-foreground select-none"
+                          >
+                            {tool.state === "call" ? (
+                              <RotateCw className="h-3 w-3 shrink-0 animate-spin text-primary" />
+                            ) : isBrowserTool(tool.toolName) ? (
+                              <Globe className="h-3 w-3 shrink-0 text-primary" />
+                            ) : (
+                              <Check className="h-3 w-3 shrink-0 text-primary" />
+                            )}
+                            <span className="shrink-0 font-medium text-foreground">{getToolLabel(tool.toolName, t)}</span>
+                            {summary && (
+                              <span className="truncate max-w-[200px] font-mono text-2xs" title={summary}>
+                                {summary}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
 
                   <div className="relative">

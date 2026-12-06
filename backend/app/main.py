@@ -160,6 +160,11 @@ async def lifespan(app: FastAPI):
         await drain_background_tasks(timeout=10.0)
     except Exception as e:
         logger.warning("Failed to drain background tasks on shutdown: %s", e)
+    try:
+        from app.services.browser import browser_manager
+        await browser_manager.close()
+    except Exception as e:
+        logger.warning("Failed to shut down browser manager: %s", e)
     await close_http_client()
     await engine.dispose()
     logger.info("Shutting down Apiapia assistant backend.")
@@ -223,9 +228,16 @@ async def health_check():
     """Liveness/readiness check for container health."""
     from app.services.memory.service import memory_service
     from app.services.speech.service import speech_service
+    from app.services.browser import browser_manager
 
     db_ok, db_detail = await _probe_database()
     memory_ready = memory_service.is_configured()
+    if not settings.BROWSER_ENABLED:
+        browser_status = "disabled"
+    elif browser_manager.is_installed():
+        browser_status = "ready (playwright)"
+    else:
+        browser_status = "playwright not installed"
 
     if not speech_service.is_configured():
         speech_status = "no OpenRouter key"
@@ -249,6 +261,8 @@ async def health_check():
             else "duckduckgo"
         ),
         "speech": speech_status,
+        "browser": browser_status,
+        "agent_loop": "enabled" if settings.AGENT_LOOP_ENABLED else "disabled",
     }
 
     if not db_ok:

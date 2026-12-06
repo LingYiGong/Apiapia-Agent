@@ -22,7 +22,16 @@ from app.models.setting import UserSetting
 from app.schemas.chat import ChatRequest
 from app.api.v1.deps import get_current_user
 from app.services.catalog import check_user_can_use_model, has_full_model_access, get_model_context_length
+from app.services.agent import (
+    AGENT_BROWSER_SYSTEM_HINT,
+    AgentRunResult,
+    ToolContext,
+    build_agent_tool_registry,
+    run_agent_loop,
+)
+from app.services.browser import browser_manager
 from app.services.llm.factory import get_llm_provider, detect_provider
+from app.services.llm.types import ToolsNotSupportedError
 from app.services.memory.retrieval import (
     retrieve_relevant_memories,
     should_retrieve_memories,
@@ -1182,6 +1191,15 @@ async def chat_stream(
         finish_reason = "stop"  # 'stop' | 'abort' | 'error'
         error_text: Optional[str] = None
         yield_allowed = True
+        agent_tool_ctx: Optional[ToolContext] = None
+        agent_run_result: Optional[AgentRunResult] = None
+        use_agent_loop = bool(
+            app_settings.AGENT_LOOP_ENABLED
+            and not single_turn_mode
+            and not need_image_gen
+            and not need_video_gen
+            and (browser_manager.is_enabled() or search_mode != "off")
+        )
 
         try:
             # 0a. Immediately emit initial metadata chunk so the frontend binds conversation_id
@@ -1197,8 +1215,10 @@ async def chat_stream(
             }
             yield f"data: {json.dumps(initial_meta_chunk, ensure_ascii=False, default=str)}\n\n"
 
-            # 0. Intelligent web search decision & context-aware query generation (ChatGPT style)
-            if search_mode != "off":
+            # 0. Intelligent web search decision & context-aware query generation (ChatGPT style).
+            # When the native tool-calling Agent Loop is active in "auto" search mode, let the
+            # primary model decide whether to call web_search / browser_* tools directly.
+            if search_mode == "on" or (search_mode != "off" and not use_agent_loop):
                 need_search, search_query, search_queries, search_topic, search_time_range = await evaluate_and_generate_search_query(
                     user_message=chat_req.message or "",
                     recent_messages=recent_msgs,
@@ -1474,210 +1494,399 @@ async def chat_stream(
             messages_payload = normalize_messages_payload(messages_payload)
             messages_payload = apply_prompt_cache_markers(messages_payload, provider=provider_name)
 
-            token_iter = provider.chat(
-                messages=messages_payload,
-                model=model_to_use,
-                stream=True,
-                temperature=temperature,
-                **extra_llm_kwargs
-            )
+            agent_completed = False
+            if use_agent_loop:
+                agent_tool_ctx = ToolContext(
+                    user_id=user_id,
+                    conversation_id=conv_id,
+                    locale=get_locale(),
+                    web_search_mode=search_mode,
+                    browser_enabled=browser_manager.is_enabled(),
+                    search_results=search_results,
+                    generated_images=generated_images,
+                )
+                agent_registry = build_agent_tool_registry(agent_tool_ctx)
+                if agent_registry.list_names():
+                    agent_messages = [dict(m) for m in messages_payload]
+                    append_system_context(agent_messages, "\n\n" + AGENT_BROWSER_SYSTEM_HINT)
+                    agent_messages = normalize_messages_payload(agent_messages)
+                    agent_messages = apply_prompt_cache_markers(agent_messages, provider=provider_name)
 
-            next_token_task = asyncio.create_task(token_iter.__anext__())
-            idle_seconds = 0
-            max_idle_seconds = 180
-
-            try:
-                while True:
+                    agent_run_result = AgentRunResult()
+                    agent_iter = run_agent_loop(
+                        provider=provider,
+                        messages=agent_messages,
+                        model=model_to_use,
+                        registry=agent_registry,
+                        ctx=agent_tool_ctx,
+                        run_result=agent_run_result,
+                        temperature=temperature,
+                        extra_llm_kwargs=extra_llm_kwargs,
+                        max_steps=app_settings.AGENT_MAX_STEPS,
+                    )
+                    next_ev_task: Optional[asyncio.Task] = None
+                    agent_idle_seconds = 0
+                    agent_max_idle_seconds = 240
                     try:
-                        # Keep-alive heartbeat: wait at most 15s for next token.
-                        # Using asyncio.shield prevents wait_for's timeout from cancelling the
-                        # underlying stream task while deep reasoning models are generating thoughts.
-                        token = await asyncio.wait_for(asyncio.shield(next_token_task), timeout=15.0)
-                        idle_seconds = 0
-                    except asyncio.TimeoutError:
-                        idle_seconds += 15
-                        if idle_seconds >= max_idle_seconds:
-                            raise TimeoutError(f"LLM stream idle timeout after {idle_seconds}s")
-                        yield ": keep-alive\n\n"
-                        continue
-                    except StopAsyncIteration:
-                        break
-
-                    # Create task for next token before processing current token
-                    next_token_task = asyncio.create_task(token_iter.__anext__())
-
-                    if first_token_time is None:
-                        first_token_time = time.time()
-                    full_assistant_reply.append(token)
-                    stream_window += token
-
-                    # Handle suppression if inside a leak block
-                    if suppressed:
-                        suppress_buf += token
-                        # Recover when closing tag is encountered in suppression buffer
-                        recovered = False
-                        for close_tag in LEAK_CLOSING:
-                            if close_tag in suppress_buf:
-                                recovered = True
+                        next_ev_task = asyncio.create_task(agent_iter.__anext__())
+                        while True:
+                            try:
+                                ev = await asyncio.wait_for(asyncio.shield(next_ev_task), timeout=15.0)
+                                agent_idle_seconds = 0
+                            except asyncio.TimeoutError:
+                                agent_idle_seconds += 15
+                                if agent_idle_seconds >= agent_max_idle_seconds:
+                                    raise TimeoutError(f"Agent stream idle timeout after {agent_idle_seconds}s")
+                                yield ": keep-alive\n\n"
+                                continue
+                            except StopAsyncIteration:
+                                agent_completed = True
                                 break
-                        if recovered:
-                            suppressed = False
-                            suppress_buf = ""
-                            stream_window = ""
-                        elif len(suppress_buf) > 250:
-                            # False positive: release suppressed buffer so real content is never swallowed or lost
-                            suppressed = False
-                            if suppress_buf.strip():
-                                has_emitted_body_text = True
-                            yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': suppress_buf}, ensure_ascii=False)}\n\n"
-                            suppress_buf = ""
-                            stream_window = ""
-                        continue
 
-                    # Process thinking state transitions cleanly (handles tag split across tokens)
-                    if in_thinking:
-                        # Inside thinking block: check for "</think>"
-                        if "</think>" in stream_window:
-                            idx = stream_window.find("</think>")
-                            thought_part = stream_window[:idx]
-                            if thought_part:
-                                delta_payload = {
-                                    "type": "content",
-                                    "conversation_id": conv_id,
-                                    "delta": thought_part
-                                }
-                                yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
-                            yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': '</think>'}, ensure_ascii=False)}\n\n"
-                            in_thinking = False
-                            if thinking_end_time is None:
-                                thinking_end_time = time.time()
-                            stream_window = stream_window[idx + len("</think>"):]
-                            # Fall through to allow any remainder after </think> to be processed as normal content
-                        else:
-                            # Hold back if stream_window ends with a prefix of "</think>" (e.g. "</", "</th")
-                            close_tag = "</think>"
-                            hold_back = 0
-                            for i in range(len(close_tag) - 1, 0, -1):
-                                if stream_window.endswith(close_tag[:i]):
-                                    hold_back = i
+                            next_ev_task = asyncio.create_task(agent_iter.__anext__())
+
+                            if ev.type == "thinking" and ev.text:
+                                if first_token_time is None:
+                                    first_token_time = time.time()
+                                if not in_thinking:
+                                    in_thinking = True
+                                    has_seen_thinking = True
+                                    if thinking_start_time is None:
+                                        thinking_start_time = time.time()
+                                    full_assistant_reply.append("<think>\n")
+                                    yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': '<think>\n'}, ensure_ascii=False)}\n\n"
+                                full_assistant_reply.append(ev.text)
+                                yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': ev.text}, ensure_ascii=False)}\n\n"
+
+                            elif ev.type == "text" and ev.text:
+                                if first_token_time is None:
+                                    first_token_time = time.time()
+                                if in_thinking:
+                                    in_thinking = False
+                                    if thinking_end_time is None:
+                                        thinking_end_time = time.time()
+                                    full_assistant_reply.append("\n</think>\n\n")
+                                    yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': '\n</think>\n\n'}, ensure_ascii=False)}\n\n"
+                                if ev.text.strip():
+                                    has_emitted_body_text = True
+                                full_assistant_reply.append(ev.text)
+                                yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': ev.text}, ensure_ascii=False)}\n\n"
+
+                            elif ev.type == "tool_call":
+                                if in_thinking:
+                                    in_thinking = False
+                                    if thinking_end_time is None:
+                                        thinking_end_time = time.time()
+                                    full_assistant_reply.append("\n</think>\n\n")
+                                    yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': '\n</think>\n\n'}, ensure_ascii=False)}\n\n"
+                                tool_invocations.append({
+                                    "toolCallId": ev.tool_call_id,
+                                    "toolName": ev.tool_name,
+                                    "args": ev.args or {},
+                                    "state": "call",
+                                })
+                                if ev.tool_name == "web_search" and isinstance(ev.args, dict) and ev.args.get("query"):
+                                    yield f"data: {json.dumps({'type': 'search_start', 'query': str(ev.args['query'])}, ensure_ascii=False)}\n\n"
+                                yield f"data: {json.dumps({'type': 'tool_call', 'toolCallId': ev.tool_call_id, 'toolName': ev.tool_name, 'args': ev.args or {}}, ensure_ascii=False)}\n\n"
+
+                            elif ev.type == "sse_event" and ev.sse_payload:
+                                yield f"data: {json.dumps(ev.sse_payload, ensure_ascii=False, default=str)}\n\n"
+
+                            elif ev.type == "tool_result":
+                                for item in reversed(tool_invocations):
+                                    if item.get("toolCallId") == ev.tool_call_id:
+                                        item["state"] = "result"
+                                        item["result"] = ev.result
+                                        break
+                                yield f"data: {json.dumps({'type': 'tool_result', 'toolCallId': ev.tool_call_id, 'result': ev.result}, ensure_ascii=False, default=str)}\n\n"
+
+                        if agent_tool_ctx.search_queries:
+                            need_search = True
+                            search_query = " 、 ".join(agent_tool_ctx.search_queries)
+
+                    except ToolsNotSupportedError as tne:
+                        logger.info(
+                            "Model %s does not support native tool calling (%s); falling back to legacy pipeline.",
+                            model_to_use, tne,
+                        )
+                        agent_completed = False
+                        agent_run_result = None
+                        if search_mode == "auto" and not need_search:
+                            try:
+                                need_search, search_query, search_queries, search_topic, search_time_range = await evaluate_and_generate_search_query(
+                                    user_message=chat_req.message or "",
+                                    recent_messages=recent_msgs,
+                                    mode=search_mode,
+                                    model=model_to_use,
+                                    provider=provider_name,
+                                )
+                                if need_search and (search_query or search_queries):
+                                    fb_queries = [q for q in (search_queries or [search_query]) if q and q.strip()][:3]
+                                    fb_display = " 、 ".join(fb_queries) if fb_queries else search_query
+                                    search_query = fb_display
+                                    fb_call_id = f"call_{int(time.time() * 1000)}"
+                                    yield f"data: {json.dumps({'type': 'search_start', 'query': fb_display}, ensure_ascii=False)}\n\n"
+                                    yield f"data: {json.dumps({'type': 'tool_call', 'toolCallId': fb_call_id, 'toolName': 'web_search', 'args': {'query': fb_display, 'queries': fb_queries}}, ensure_ascii=False)}\n\n"
+                                    tool_invocations.append({
+                                        "toolCallId": fb_call_id,
+                                        "toolName": "web_search",
+                                        "args": {"query": fb_display, "queries": fb_queries},
+                                        "state": "call",
+                                    })
+                                    outcomes = await asyncio.gather(
+                                        *[
+                                            web_search_service.search(q, max_results=10, topic=search_topic, time_range=search_time_range)
+                                            for q in fb_queries
+                                        ],
+                                        return_exceptions=True,
+                                    )
+                                    seen_urls = set()
+                                    for outcome in outcomes:
+                                        if isinstance(outcome, Exception) or not outcome:
+                                            continue
+                                        if not search_answer and getattr(outcome, "answer", None):
+                                            search_answer = outcome.answer
+                                        for item in getattr(outcome, "results", []) or []:
+                                            raw_u = (item.get("url") or "").strip()
+                                            norm_u = raw_u.rstrip("/").lower()
+                                            if norm_u and norm_u not in seen_urls and len(search_results) < 20:
+                                                seen_urls.add(norm_u)
+                                                item_copy = dict(item)
+                                                if len(item_copy.get("snippet", "")) > 400:
+                                                    item_copy["snippet"] = item_copy["snippet"][:400].rstrip() + "..."
+                                                search_results.append(item_copy)
+                                    tool_invocations[-1]["state"] = "result"
+                                    tool_invocations[-1]["result"] = search_results
+                                    yield f"data: {json.dumps({'type': 'search_results', 'query': fb_display, 'results': search_results, 'answer': search_answer}, ensure_ascii=False)}\n\n"
+                                    yield f"data: {json.dumps({'type': 'tool_result', 'toolCallId': fb_call_id, 'result': search_results}, ensure_ascii=False)}\n\n"
+                                    if search_results or search_answer:
+                                        fb_lines = [f"\n\n【🌐 实时网络检索最新参考资料 (搜索词: {fb_display})】"]
+                                        if search_answer:
+                                            fb_lines.append(search_answer)
+                                        for idx, r in enumerate(search_results, 1):
+                                            fb_lines.append(f"[{idx}] 《{r['title']}》\n    网址: {r['url']}\n    内容摘要: {r['snippet']}")
+                                        append_system_context(messages_payload, "\n".join(fb_lines))
+                            except Exception as fb_err:
+                                logger.warning("Legacy search fallback after ToolsNotSupportedError failed: %s", fb_err)
+                    finally:
+                        if next_ev_task and not next_ev_task.done():
+                            next_ev_task.cancel()
+                            try:
+                                await next_ev_task
+                            except (asyncio.CancelledError, StopAsyncIteration, Exception):
+                                pass
+                        aclose_agent = getattr(agent_iter, "aclose", None)
+                        if callable(aclose_agent):
+                            try:
+                                await aclose_agent()
+                            except Exception:
+                                pass
+
+            if not agent_completed:
+                token_iter = provider.chat(
+                    messages=messages_payload,
+                    model=model_to_use,
+                    stream=True,
+                    temperature=temperature,
+                    **extra_llm_kwargs
+                )
+
+                next_token_task = asyncio.create_task(token_iter.__anext__())
+                idle_seconds = 0
+                max_idle_seconds = 180
+
+                try:
+                    while True:
+                        try:
+                            # Keep-alive heartbeat: wait at most 15s for next token.
+                            # Using asyncio.shield prevents wait_for's timeout from cancelling the
+                            # underlying stream task while deep reasoning models are generating thoughts.
+                            token = await asyncio.wait_for(asyncio.shield(next_token_task), timeout=15.0)
+                            idle_seconds = 0
+                        except asyncio.TimeoutError:
+                            idle_seconds += 15
+                            if idle_seconds >= max_idle_seconds:
+                                raise TimeoutError(f"LLM stream idle timeout after {idle_seconds}s")
+                            yield ": keep-alive\n\n"
+                            continue
+                        except StopAsyncIteration:
+                            break
+
+                        # Create task for next token before processing current token
+                        next_token_task = asyncio.create_task(token_iter.__anext__())
+
+                        if first_token_time is None:
+                            first_token_time = time.time()
+                        full_assistant_reply.append(token)
+                        stream_window += token
+
+                        # Handle suppression if inside a leak block
+                        if suppressed:
+                            suppress_buf += token
+                            # Recover when closing tag is encountered in suppression buffer
+                            recovered = False
+                            for close_tag in LEAK_CLOSING:
+                                if close_tag in suppress_buf:
+                                    recovered = True
                                     break
-                            if hold_back > 0:
-                                safe_len = len(stream_window) - hold_back
-                                if safe_len > 0:
-                                    to_send = stream_window[:safe_len]
-                                    stream_window = stream_window[safe_len:]
-                                    yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': to_send}, ensure_ascii=False)}\n\n"
+                            if recovered:
+                                suppressed = False
+                                suppress_buf = ""
+                                stream_window = ""
+                            elif len(suppress_buf) > 250:
+                                # False positive: release suppressed buffer so real content is never swallowed or lost
+                                suppressed = False
+                                if suppress_buf.strip():
+                                    has_emitted_body_text = True
+                                yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': suppress_buf}, ensure_ascii=False)}\n\n"
+                                suppress_buf = ""
+                                stream_window = ""
+                            continue
+
+                        # Process thinking state transitions cleanly (handles tag split across tokens)
+                        if in_thinking:
+                            # Inside thinking block: check for "</think>"
+                            if "</think>" in stream_window:
+                                idx = stream_window.find("</think>")
+                                thought_part = stream_window[:idx]
+                                if thought_part:
+                                    delta_payload = {
+                                        "type": "content",
+                                        "conversation_id": conv_id,
+                                        "delta": thought_part
+                                    }
+                                    yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
+                                yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': '</think>'}, ensure_ascii=False)}\n\n"
+                                in_thinking = False
+                                if thinking_end_time is None:
+                                    thinking_end_time = time.time()
+                                stream_window = stream_window[idx + len("</think>"):]
+                                # Fall through to allow any remainder after </think> to be processed as normal content
                             else:
-                                if stream_window:
-                                    yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': stream_window}, ensure_ascii=False)}\n\n"
-                                    stream_window = ""
+                                # Hold back if stream_window ends with a prefix of "</think>" (e.g. "</", "</th")
+                                close_tag = "</think>"
+                                hold_back = 0
+                                for i in range(len(close_tag) - 1, 0, -1):
+                                    if stream_window.endswith(close_tag[:i]):
+                                        hold_back = i
+                                        break
+                                if hold_back > 0:
+                                    safe_len = len(stream_window) - hold_back
+                                    if safe_len > 0:
+                                        to_send = stream_window[:safe_len]
+                                        stream_window = stream_window[safe_len:]
+                                        yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': to_send}, ensure_ascii=False)}\n\n"
+                                else:
+                                    if stream_window:
+                                        yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': stream_window}, ensure_ascii=False)}\n\n"
+                                        stream_window = ""
+                                continue
+
+                        # Outside thinking block: only enter "<think>" if at the very start of the reply
+                        # (before any visible body text has been emitted) so literal "<think>" in answer prose/code
+                        # never triggers an auto-appended "</think>" at stream completion.
+                        if not has_seen_thinking and not has_emitted_body_text and "<think>" in stream_window:
+                            idx = stream_window.find("<think>")
+                            pre_part = stream_window[:idx]
+                            if not pre_part.strip():
+                                if pre_part:
+                                    yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': pre_part}, ensure_ascii=False)}\n\n"
+                                yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': '<think>'}, ensure_ascii=False)}\n\n"
+                                in_thinking = True
+                                has_seen_thinking = True
+                                if thinking_start_time is None:
+                                    thinking_start_time = time.time()
+                                stream_window = stream_window[idx + len("<think>"):]
+                                continue
+
+                        # Check leak triggers outside thinking
+                        matched_trigger = False
+                        for trig in LEAK_TRIGGERS:
+                            if trig in stream_window:
+                                trig_pos = stream_window.find(trig)
+                                safe_part = stream_window[:trig_pos]
+                                if safe_part:
+                                    if safe_part.strip():
+                                        has_emitted_body_text = True
+                                    delta_payload = {
+                                        "type": "content",
+                                        "conversation_id": conv_id,
+                                        "delta": safe_part
+                                    }
+                                    yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
+                                suppress_buf = stream_window[trig_pos:]
+                                stream_window = ""
+                                suppressed = True
+                                matched_trigger = True
+                                break
+                        if matched_trigger:
                             continue
 
-                    # Outside thinking block: only enter "<think>" if at the very start of the reply
-                    # (before any visible body text has been emitted) so literal "<think>" in answer prose/code
-                    # never triggers an auto-appended "</think>" at stream completion.
-                    if not has_seen_thinking and not has_emitted_body_text and "<think>" in stream_window:
-                        idx = stream_window.find("<think>")
-                        pre_part = stream_window[:idx]
-                        if not pre_part.strip():
-                            if pre_part:
-                                yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': pre_part}, ensure_ascii=False)}\n\n"
-                            yield f"data: {json.dumps({'type': 'content', 'conversation_id': conv_id, 'delta': '<think>'}, ensure_ascii=False)}\n\n"
-                            in_thinking = True
-                            has_seen_thinking = True
-                            if thinking_start_time is None:
-                                thinking_start_time = time.time()
-                            stream_window = stream_window[idx + len("<think>"):]
-                            continue
+                        # Check if stream_window ends with a prefix of "<think>" or a tool call trigger (min prefix length: 2)
+                        hold_back = 0
+                        candidate_prefixes = ["<|tool", "<|plugin", "<|action", "<tool_call", "<function_call", "[ACTION:", "[SEARCH:"]
+                        if not has_seen_thinking and not has_emitted_body_text:
+                            candidate_prefixes.insert(0, "<think>")
+                        for trig in candidate_prefixes:
+                            for i in range(len(trig) - 1, 1, -1):
+                                if stream_window.endswith(trig[:i]):
+                                    hold_back = max(hold_back, i)
+                                    break
 
-                    # Check leak triggers outside thinking
-                    matched_trigger = False
-                    for trig in LEAK_TRIGGERS:
-                        if trig in stream_window:
-                            trig_pos = stream_window.find(trig)
-                            safe_part = stream_window[:trig_pos]
-                            if safe_part:
-                                if safe_part.strip():
+                        if hold_back > 0:
+                            safe_len = len(stream_window) - hold_back
+                            if safe_len > 0:
+                                to_send = stream_window[:safe_len]
+                                stream_window = stream_window[safe_len:]
+                                if to_send.strip():
                                     has_emitted_body_text = True
                                 delta_payload = {
                                     "type": "content",
                                     "conversation_id": conv_id,
-                                    "delta": safe_part
+                                    "delta": to_send
                                 }
                                 yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
-                            suppress_buf = stream_window[trig_pos:]
-                            stream_window = ""
-                            suppressed = True
-                            matched_trigger = True
-                            break
-                    if matched_trigger:
-                        continue
+                        else:
+                            if stream_window:
+                                if stream_window.strip():
+                                    has_emitted_body_text = True
+                                delta_payload = {
+                                    "type": "content",
+                                    "conversation_id": conv_id,
+                                    "delta": stream_window
+                                }
+                                yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
+                                stream_window = ""
 
-                    # Check if stream_window ends with a prefix of "<think>" or a tool call trigger (min prefix length: 2)
-                    hold_back = 0
-                    candidate_prefixes = ["<|tool", "<|plugin", "<|action", "<tool_call", "<function_call", "[ACTION:", "[SEARCH:"]
-                    if not has_seen_thinking and not has_emitted_body_text:
-                        candidate_prefixes.insert(0, "<think>")
-                    for trig in candidate_prefixes:
-                        for i in range(len(trig) - 1, 1, -1):
-                            if stream_window.endswith(trig[:i]):
-                                hold_back = max(hold_back, i)
-                                break
+                    # Flush remaining window or any unrecovered suppression buffer
+                    if stream_window and not suppressed:
+                        delta_payload = {
+                            "type": "content",
+                            "conversation_id": conv_id,
+                            "delta": stream_window
+                        }
+                        yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
+                    elif suppressed and suppress_buf:
+                        delta_payload = {
+                            "type": "content",
+                            "conversation_id": conv_id,
+                            "delta": suppress_buf
+                        }
+                        yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
 
-                    if hold_back > 0:
-                        safe_len = len(stream_window) - hold_back
-                        if safe_len > 0:
-                            to_send = stream_window[:safe_len]
-                            stream_window = stream_window[safe_len:]
-                            if to_send.strip():
-                                has_emitted_body_text = True
-                            delta_payload = {
-                                "type": "content",
-                                "conversation_id": conv_id,
-                                "delta": to_send
-                            }
-                            yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
-                    else:
-                        if stream_window:
-                            if stream_window.strip():
-                                has_emitted_body_text = True
-                            delta_payload = {
-                                "type": "content",
-                                "conversation_id": conv_id,
-                                "delta": stream_window
-                            }
-                            yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
-                            stream_window = ""
-
-                # Flush remaining window or any unrecovered suppression buffer
-                if stream_window and not suppressed:
-                    delta_payload = {
-                        "type": "content",
-                        "conversation_id": conv_id,
-                        "delta": stream_window
-                    }
-                    yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
-                elif suppressed and suppress_buf:
-                    delta_payload = {
-                        "type": "content",
-                        "conversation_id": conv_id,
-                        "delta": suppress_buf
-                    }
-                    yield f"data: {json.dumps(delta_payload, ensure_ascii=False)}\n\n"
-
-            finally:
-                if next_token_task and not next_token_task.done():
-                    next_token_task.cancel()
-                    try:
-                        await next_token_task
-                    except (asyncio.CancelledError, StopAsyncIteration, Exception):
-                        pass
-                aclose_fn = getattr(token_iter, "aclose", None)
-                if callable(aclose_fn):
-                    try:
-                        await aclose_fn()
-                    except Exception:
-                        pass
+                finally:
+                    if next_token_task and not next_token_task.done():
+                        next_token_task.cancel()
+                        try:
+                            await next_token_task
+                        except (asyncio.CancelledError, StopAsyncIteration, Exception):
+                            pass
+                    aclose_fn = getattr(token_iter, "aclose", None)
+                    if callable(aclose_fn):
+                        try:
+                            await aclose_fn()
+                        except Exception:
+                            pass
 
             # Ensure <think> tag is cleanly closed if model aborted mid-thought
             if in_thinking:
@@ -1714,7 +1923,9 @@ async def chat_stream(
                     logger.warning("Auto-completion fallback failed for conversation %s: %s", conv_id, rec_err)
 
             # Capture upstream finish_reason from provider (e.g. length, content_filter, stop)
-            if provider and getattr(provider, "last_finish_reason", None) and finish_reason == "stop":
+            if agent_run_result and agent_run_result.finish_reason and finish_reason == "stop":
+                finish_reason = agent_run_result.finish_reason
+            elif provider and getattr(provider, "last_finish_reason", None) and finish_reason == "stop":
                 finish_reason = provider.last_finish_reason
 
 
@@ -1747,6 +1958,13 @@ async def chat_stream(
             }
             yield f"data: {json.dumps(error_payload, ensure_ascii=False)}\n\n"
 
+        finally:
+            if agent_tool_ctx is not None:
+                try:
+                    await agent_tool_ctx.aclose()
+                except Exception as close_err:
+                    logger.warning("Failed to close browser session for conv %s: %s", conv_id, close_err)
+
         # Ensure <think> tag is cleanly closed even if the stream was aborted/errored mid-thought
         if in_thinking:
             full_assistant_reply.append("\n</think>\n\n")
@@ -1765,9 +1983,13 @@ async def chat_stream(
         reply_created_at = datetime.now(timezone.utc)
         assistant_content = sanitize_llm_output("".join(full_assistant_reply), search_results)
 
-        usage = getattr(provider, "last_usage", None) or {}
-        prompt_tokens = usage.get("prompt_tokens")
-        completion_tokens = usage.get("completion_tokens")
+        if agent_run_result and agent_run_result.total_tokens > 0:
+            prompt_tokens = agent_run_result.prompt_tokens
+            completion_tokens = agent_run_result.completion_tokens
+        else:
+            usage = getattr(provider, "last_usage", None) or {}
+            prompt_tokens = usage.get("prompt_tokens")
+            completion_tokens = usage.get("completion_tokens")
 
         # Fallback estimation when provider did not report usage
         try:
@@ -1799,7 +2021,10 @@ async def chat_stream(
                 assistant_content = "⚠️ 模型在开始生成时即已达到单次最大 Token 限制，未能完成输出。"
 
         # Resolve actual model display name (e.g. "openrouter/free (llama-3.3-70b)")
-        actual_model_id = getattr(provider, "last_model", None)
+        actual_model_id = (
+            (agent_run_result.last_model if agent_run_result else None)
+            or getattr(provider, "last_model", None)
+        )
         recorded_model_name = model_to_use
         if actual_model_id and actual_model_id.lower() != model_to_use.lower():
             clean_sub_model = actual_model_id.split("/")[-1].replace(":free", "")

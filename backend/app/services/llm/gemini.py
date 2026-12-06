@@ -1,11 +1,52 @@
 import json
 import logging
+import uuid
 import httpx
 from typing import AsyncGenerator, List, Dict, Any, Optional
 from app.services.llm.base import LLMProvider
+from app.services.llm.types import (
+    LLMStreamEvent,
+    ToolCall,
+    ToolsNotSupportedError,
+    is_tools_unsupported_error,
+    safe_parse_tool_arguments,
+)
 from app.core.config import settings
 
 logger = logging.getLogger("llm_gemini")
+
+
+def _sanitize_gemini_schema(schema: Any) -> Any:
+    """Strip JSON Schema keys rejected by Gemini functionDeclarations."""
+    if isinstance(schema, list):
+        return [_sanitize_gemini_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    cleaned: Dict[str, Any] = {}
+    for k, v in schema.items():
+        if k in ("additionalProperties", "$schema", "title", "default"):
+            continue
+        cleaned[k] = _sanitize_gemini_schema(v)
+    return cleaned
+
+
+def _convert_openai_tools_to_gemini(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    declarations: List[Dict[str, Any]] = []
+    for item in tools:
+        fn = item.get("function") if isinstance(item, dict) and item.get("type") == "function" else item
+        if not isinstance(fn, dict) or not fn.get("name"):
+            continue
+        decl: Dict[str, Any] = {
+            "name": fn["name"],
+            "description": fn.get("description") or "",
+        }
+        params = fn.get("parameters")
+        if isinstance(params, dict) and params.get("properties"):
+            decl["parameters"] = _sanitize_gemini_schema(params)
+        declarations.append(decl)
+    if not declarations:
+        return []
+    return [{"functionDeclarations": declarations}]
 
 
 class GeminiProvider(LLMProvider):
@@ -14,17 +55,10 @@ class GeminiProvider(LLMProvider):
         if not self.api_key:
             raise ValueError("Gemini API Key is not configured. Please set it in Settings or .env.")
         self.base_url = "https://generativelanguage.googleapis.com/v1beta"
-        # Filled from usageMetadata on whichever chunk carries the final totals.
         self.last_usage: Optional[Dict[str, int]] = None
 
     def _record_usage(self, data: Dict[str, Any]) -> None:
-        """Capture Gemini's usageMetadata.
-
-        Gemini includes it on every chunk, with the counts growing as the response
-        goes on, so the last one seen is the settled total. It also reports
-        cachedContentTokenCount, which is a subset of promptTokenCount and must
-        therefore not be added on top.
-        """
+        """Capture Gemini's usageMetadata."""
         usage = data.get("usageMetadata")
         if not isinstance(usage, dict):
             return
@@ -47,13 +81,28 @@ class GeminiProvider(LLMProvider):
             role = msg.get("role")
             raw_content = msg.get("content", "")
             if role == "system":
-                sys_text = ""
                 if isinstance(raw_content, list):
-                    sys_text = "".join(item.get("text", "") for item in raw_content if isinstance(item, dict) and item.get("type") == "text")
+                    sys_text = "".join(
+                        item.get("text", "")
+                        for item in raw_content
+                        if isinstance(item, dict) and item.get("type") == "text"
+                    )
                 else:
                     sys_text = str(raw_content or "")
                 if sys_text.strip():
                     system_instruction = {"parts": [{"text": sys_text.strip()}]}
+            elif role == "tool":
+                fn_name = msg.get("name") or "tool"
+                parts = [{
+                    "functionResponse": {
+                        "name": fn_name,
+                        "response": {"result": str(raw_content or "")},
+                    }
+                }]
+                if contents and contents[-1]["role"] == "user":
+                    contents[-1]["parts"].extend(parts)
+                else:
+                    contents.append({"role": "user", "parts": parts})
             elif role == "user":
                 parts = []
                 if isinstance(raw_content, list):
@@ -78,13 +127,24 @@ class GeminiProvider(LLMProvider):
                     else:
                         contents.append({"role": "user", "parts": parts})
             elif role == "assistant":
-                txt = ""
+                parts = []
                 if isinstance(raw_content, list):
                     txt = "".join(i.get("text", "") for i in raw_content if isinstance(i, dict)).strip()
                 else:
                     txt = str(raw_content or "").strip()
                 if txt:
-                    parts = [{"text": txt}]
+                    parts.append({"text": txt})
+                for tc in msg.get("tool_calls") or []:
+                    fn = tc.get("function", {}) if isinstance(tc, dict) else {}
+                    fn_name = fn.get("name")
+                    if fn_name:
+                        parts.append({
+                            "functionCall": {
+                                "name": fn_name,
+                                "args": safe_parse_tool_arguments(fn.get("arguments")),
+                            }
+                        })
+                if parts:
                     if contents and contents[-1]["role"] == "model":
                         contents[-1]["parts"].extend(parts)
                     else:
@@ -94,7 +154,6 @@ class GeminiProvider(LLMProvider):
         while contents and contents[0]["role"] != "user":
             contents.pop(0)
 
-        # Gemini strictly requires non-empty contents
         if not contents:
             contents.append({"role": "user", "parts": [{"text": "你好"}]})
 
@@ -102,14 +161,14 @@ class GeminiProvider(LLMProvider):
 
     async def chat(
         self,
-        messages: List[Dict[str, str]],
+        messages: List[Dict[str, Any]],
         model: str = "gemini-1.5-flash",
         stream: bool = True,
         temperature: float = 0.7,
         **kwargs
     ) -> AsyncGenerator[str, None]:
         system_instruction, contents = self._convert_messages(messages)
-        
+
         clean_model = model.replace("models/", "")
         url = f"{self.base_url}/models/{clean_model}:streamGenerateContent?alt=sse"
         headers = {
@@ -182,9 +241,105 @@ class GeminiProvider(LLMProvider):
                 if in_thinking:
                     yield "\n</think>\n\n"
 
+    async def chat_with_tools(
+        self,
+        messages: List[Dict[str, Any]],
+        model: str = "gemini-1.5-flash",
+        tools: Optional[List[Dict[str, Any]]] = None,
+        temperature: float = 0.7,
+        **kwargs,
+    ) -> AsyncGenerator[LLMStreamEvent, None]:
+        system_instruction, contents = self._convert_messages(messages)
+
+        clean_model = model.replace("models/", "")
+        url = f"{self.base_url}/models/{clean_model}:streamGenerateContent?alt=sse"
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
+        gen_config: Dict[str, Any] = {"temperature": temperature}
+        if "max_tokens" in kwargs and kwargs["max_tokens"]:
+            try:
+                gen_config["maxOutputTokens"] = int(kwargs["max_tokens"])
+            except (ValueError, TypeError):
+                pass
+
+        payload: Dict[str, Any] = {
+            "contents": contents,
+            "generationConfig": gen_config,
+        }
+        if system_instruction:
+            payload["systemInstruction"] = system_instruction
+        if tools:
+            gemini_tools = _convert_openai_tools_to_gemini(tools)
+            if gemini_tools:
+                payload["tools"] = gemini_tools
+
+        self.last_usage = None
+        self.last_finish_reason = None
+
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            async with client.stream("POST", url, headers=headers, json=payload) as response:
+                if response.status_code != 200:
+                    error_text = (await response.aread()).decode("utf-8", errors="replace")
+                    err = RuntimeError(f"Gemini API error ({response.status_code}): {error_text}")
+                    if tools and is_tools_unsupported_error(err):
+                        raise ToolsNotSupportedError(str(err)) from err
+                    raise err
+
+                async for line in response.aiter_lines():
+                    if not line.startswith("data: "):
+                        continue
+                    data_str = line[6:].strip()
+                    if not data_str:
+                        continue
+                    try:
+                        data = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        continue
+                    self._record_usage(data)
+                    candidates = data.get("candidates", [])
+                    if not candidates:
+                        continue
+                    cand = candidates[0]
+                    raw_reason = cand.get("finishReason")
+                    if raw_reason:
+                        if raw_reason in ["MAX_TOKENS", "MAX_OUTPUT_TOKENS"]:
+                            self.last_finish_reason = "length"
+                        elif raw_reason in ["SAFETY", "RECITATION", "BLOCKLIST"]:
+                            self.last_finish_reason = "content_filter"
+                        elif raw_reason == "STOP":
+                            self.last_finish_reason = "stop"
+                        else:
+                            self.last_finish_reason = raw_reason.lower()
+
+                    parts = cand.get("content", {}).get("parts", [])
+                    for part in parts:
+                        fn_call = part.get("functionCall")
+                        if isinstance(fn_call, dict) and fn_call.get("name"):
+                            args = safe_parse_tool_arguments(fn_call.get("args"))
+                            yield LLMStreamEvent(
+                                type="tool_call",
+                                tool_call=ToolCall(
+                                    id=f"call_{uuid.uuid4().hex[:12]}",
+                                    name=str(fn_call["name"]),
+                                    arguments=args,
+                                    raw_arguments=json.dumps(args, ensure_ascii=False),
+                                ),
+                            )
+                            continue
+
+                        is_thought = bool(part.get("thought"))
+                        txt = part.get("text", "")
+                        if txt:
+                            yield LLMStreamEvent(
+                                type="thinking" if is_thought else "text",
+                                text=txt,
+                            )
+
     async def complete(
         self,
-        messages: List[Dict[str, str]],
+        messages: List[Dict[str, Any]],
         model: str = "gemini-1.5-flash",
         temperature: float = 0.7,
         **kwargs
@@ -193,4 +348,3 @@ class GeminiProvider(LLMProvider):
         async for chunk in self.chat(messages, model=model, stream=False, temperature=temperature, **kwargs):
             res.append(chunk)
         return "".join(res)
-

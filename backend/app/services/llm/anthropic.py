@@ -1,10 +1,37 @@
 import logging
+import uuid
 from typing import AsyncGenerator, List, Dict, Any, Optional
 from anthropic import AsyncAnthropic
 from app.services.llm.base import LLMProvider
+from app.services.llm.types import (
+    LLMStreamEvent,
+    ToolCall,
+    ToolsNotSupportedError,
+    is_tools_unsupported_error,
+    safe_parse_tool_arguments,
+)
 from app.core.config import settings
 
 logger = logging.getLogger("llm_anthropic")
+
+
+def _convert_openai_tools_to_anthropic(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Convert OpenAI function-calling tool schemas to Anthropic Messages API format."""
+    converted: List[Dict[str, Any]] = []
+    for item in tools:
+        fn = item.get("function") if isinstance(item, dict) and item.get("type") == "function" else item
+        if not isinstance(fn, dict):
+            continue
+        name = fn.get("name")
+        if not name:
+            continue
+        schema = fn.get("parameters") or {"type": "object", "properties": {}}
+        converted.append({
+            "name": name,
+            "description": fn.get("description") or "",
+            "input_schema": schema,
+        })
+    return converted
 
 
 class AnthropicProvider(LLMProvider):
@@ -32,7 +59,7 @@ class AnthropicProvider(LLMProvider):
 
     def _prepare_messages(self, messages: List[Dict[str, Any]]):
         system_content: Any = ""
-        clean_messages = []
+        clean_messages: List[Dict[str, Any]] = []
         for msg in messages:
             role = msg.get("role")
             content = msg.get("content", "")
@@ -43,7 +70,45 @@ class AnthropicProvider(LLMProvider):
                     system_content.append({"type": "text", "text": str(content or "")})
                 else:
                     system_content = f"{system_content}\n{str(content or '')}".strip()
+            elif role == "tool":
+                tool_call_id = msg.get("tool_call_id") or ""
+                result_text = str(content) if content is not None else ""
+                clean_messages.append({
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": tool_call_id,
+                            "content": result_text,
+                        }
+                    ],
+                })
             elif role in ["user", "assistant"]:
+                tool_calls = msg.get("tool_calls") if role == "assistant" else None
+                if tool_calls:
+                    blocks: List[Dict[str, Any]] = []
+                    if isinstance(content, str) and content.strip():
+                        blocks.append({"type": "text", "text": content})
+                    elif isinstance(content, list):
+                        for item in content:
+                            if isinstance(item, dict) and item.get("type") == "text" and item.get("text"):
+                                blocks.append({"type": "text", "text": item["text"]})
+                    for tc in tool_calls:
+                        fn = tc.get("function", {}) if isinstance(tc, dict) else {}
+                        tc_id = tc.get("id") or f"toolu_{uuid.uuid4().hex[:12]}"
+                        tc_name = fn.get("name") or ""
+                        if not tc_name:
+                            continue
+                        blocks.append({
+                            "type": "tool_use",
+                            "id": tc_id,
+                            "name": tc_name,
+                            "input": safe_parse_tool_arguments(fn.get("arguments")),
+                        })
+                    if blocks:
+                        clean_messages.append({"role": "assistant", "content": blocks})
+                    continue
+
                 if isinstance(content, list):
                     clean_parts = []
                     for item in content:
@@ -120,11 +185,15 @@ class AnthropicProvider(LLMProvider):
         if "thinking" in kwargs and kwargs["thinking"]:
             request["thinking"] = kwargs["thinking"]
             request.pop("temperature", None)
+        if kwargs.get("tools"):
+            anthropic_tools = _convert_openai_tools_to_anthropic(kwargs["tools"])
+            if anthropic_tools:
+                request["tools"] = anthropic_tools
         return request
 
     async def chat(
         self,
-        messages: List[Dict[str, str]],
+        messages: List[Dict[str, Any]],
         model: str = "claude-3-5-sonnet-20240620",
         stream: bool = True,
         temperature: float = 0.7,
@@ -175,7 +244,6 @@ class AnthropicProvider(LLMProvider):
                 if in_thinking:
                     yield "\n</think>\n\n"
 
-                # Anthropic settles the total output count on get_final_message()
                 try:
                     final_message = await stream_resp.get_final_message()
                     self._record_usage(getattr(final_message, "usage", None))
@@ -200,9 +268,88 @@ class AnthropicProvider(LLMProvider):
                     parts.append(block.text)
             yield "".join(parts)
 
+    async def chat_with_tools(
+        self,
+        messages: List[Dict[str, Any]],
+        model: str = "claude-3-5-sonnet-20240620",
+        tools: Optional[List[Dict[str, Any]]] = None,
+        temperature: float = 0.7,
+        **kwargs,
+    ) -> AsyncGenerator[LLMStreamEvent, None]:
+        req_kwargs = dict(kwargs)
+        if tools:
+            req_kwargs["tools"] = tools
+        create_kwargs = self._build_request(messages, model, temperature, req_kwargs)
+        self.last_usage = None
+        self.last_finish_reason = None
+
+        current_tool: Optional[Dict[str, str]] = None
+
+        try:
+            async with self.client.messages.stream(**create_kwargs) as stream_resp:
+                async for event in stream_resp:
+                    ev_type = getattr(event, "type", None)
+                    if ev_type == "content_block_start":
+                        cb = getattr(event, "content_block", None)
+                        if cb and getattr(cb, "type", None) == "tool_use":
+                            current_tool = {
+                                "id": getattr(cb, "id", "") or f"toolu_{uuid.uuid4().hex[:12]}",
+                                "name": getattr(cb, "name", "") or "",
+                                "arguments": "",
+                            }
+                    elif ev_type == "content_block_delta":
+                        delta = getattr(event, "delta", None)
+                        if not delta:
+                            continue
+                        d_type = getattr(delta, "type", None)
+                        if d_type == "thinking_delta":
+                            th = getattr(delta, "thinking", "")
+                            if th:
+                                yield LLMStreamEvent(type="thinking", text=th)
+                        elif d_type == "text_delta":
+                            txt = getattr(delta, "text", "")
+                            if txt:
+                                yield LLMStreamEvent(type="text", text=txt)
+                        elif d_type == "input_json_delta" and current_tool is not None:
+                            partial = getattr(delta, "partial_json", "")
+                            if partial:
+                                current_tool["arguments"] += partial
+                    elif ev_type == "content_block_stop":
+                        if current_tool is not None:
+                            if current_tool["name"]:
+                                raw_args = current_tool["arguments"]
+                                yield LLMStreamEvent(
+                                    type="tool_call",
+                                    tool_call=ToolCall(
+                                        id=current_tool["id"],
+                                        name=current_tool["name"],
+                                        arguments=safe_parse_tool_arguments(raw_args),
+                                        raw_arguments=raw_args,
+                                    ),
+                                )
+                            current_tool = None
+                    elif ev_type == "message_delta":
+                        delta_obj = getattr(event, "delta", None)
+                        sr = getattr(delta_obj, "stop_reason", None)
+                        if sr:
+                            self.last_finish_reason = "length" if sr == "max_tokens" else sr
+
+                try:
+                    final_message = await stream_resp.get_final_message()
+                    self._record_usage(getattr(final_message, "usage", None))
+                    sr = getattr(final_message, "stop_reason", None)
+                    if sr:
+                        self.last_finish_reason = "length" if sr == "max_tokens" else sr
+                except Exception as e:
+                    logger.warning("Anthropic usage unavailable in chat_with_tools: %s", e)
+        except Exception as e:
+            if tools and is_tools_unsupported_error(e):
+                raise ToolsNotSupportedError(str(e)) from e
+            raise
+
     async def complete(
         self,
-        messages: List[Dict[str, str]],
+        messages: List[Dict[str, Any]],
         model: str = "claude-3-5-sonnet-20240620",
         temperature: float = 0.7,
         **kwargs
@@ -221,4 +368,3 @@ class AnthropicProvider(LLMProvider):
             elif hasattr(block, "text"):
                 parts.append(block.text)
         return "".join(parts)
-

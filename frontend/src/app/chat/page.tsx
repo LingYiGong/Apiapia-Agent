@@ -364,6 +364,7 @@ export default function ChatPage({
     count?: number;
   }>({ state: "idle" });
   const [streamingSearchResults, setStreamingSearchResults] = useState<SearchResultItem[] | null>(null);
+  const [streamingToolInvocations, setStreamingToolInvocations] = useState<ToolInvocation[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   isStreamingStateRef.current = isStreaming;
   const [streamingContent, setStreamingContent] = useState("");
@@ -448,6 +449,7 @@ export default function ChatPage({
     setStreamStartedAt(null);
     setSearchStatus({ state: "idle" });
     setStreamingSearchResults(null);
+    setStreamingToolInvocations([]);
   }, [clearStreamIntervals]);
 
   const resetStreamingState = useCallback(() => {
@@ -823,6 +825,7 @@ export default function ChatPage({
         setStreamingContent("");
         setSearchStatus({ state: "idle" });
         setStreamingSearchResults(null);
+        setStreamingToolInvocations([]);
       }
 
       activeStreamsRef.current.delete(session.tempKey);
@@ -943,6 +946,7 @@ export default function ChatPage({
         );
         setSearchStatus(activeStream.searchStatus);
         setStreamingSearchResults(activeStream.searchResults);
+        setStreamingToolInvocations([...activeStream.toolInvocations]);
         setStreamingContent(activeStream.displayedContent || activeStream.targetContent);
         startTypewriter(activeStream);
       }
@@ -1329,6 +1333,7 @@ export default function ChatPage({
       setThinkingDuration(null);
       setSearchStatus({ state: "idle" });
       setStreamingSearchResults(null);
+      setStreamingToolInvocations([]);
       setStreamStartedAt(session.startTime);
 
       startTypewriter(session);
@@ -1550,6 +1555,9 @@ export default function ChatPage({
                 args: data.args,
                 state: "call",
               });
+              if (isSessionActive(session)) {
+                setStreamingToolInvocations([...session.toolInvocations]);
+              }
             },
             onToolResult: (data) => {
               if (session.stopRequested) return;
@@ -1557,8 +1565,14 @@ export default function ChatPage({
                 (t) => t.toolCallId === data.toolCallId
               );
               if (idx !== -1) {
-                session.toolInvocations[idx].state = "result";
-                session.toolInvocations[idx].result = data.result;
+                session.toolInvocations[idx] = {
+                  ...session.toolInvocations[idx],
+                  state: "result",
+                  result: data.result,
+                };
+                if (isSessionActive(session)) {
+                  setStreamingToolInvocations([...session.toolInvocations]);
+                }
               }
             },
             onImageResult: (data) => {
@@ -1641,6 +1655,7 @@ export default function ChatPage({
                 setStreamingContent("");
                 setSearchStatus({ state: "idle" });
                 setStreamingSearchResults(null);
+                setStreamingToolInvocations([]);
                 setSelectedLeafId(assistantMsgId);
                 if (parentMsgId) {
                   setBranchSelections((prev) => ({ ...prev, [parentMsgId]: assistantMsgId }));
@@ -1745,6 +1760,7 @@ export default function ChatPage({
           setStreamingContent("");
           setSearchStatus({ state: "idle" });
           setStreamingSearchResults(null);
+          setStreamingToolInvocations([]);
           setSelectedLeafId(assistantMsgId);
           if (parentMsgId) {
             setBranchSelections((prev) => ({ ...prev, [parentMsgId]: assistantMsgId }));
@@ -2083,6 +2099,7 @@ export default function ChatPage({
                 onToggleWebSearchMode={webSearch.toggle}
                 searchStatus={searchStatus}
                 streamingSearchResults={streamingSearchResults}
+                streamingToolInvocations={streamingToolInvocations}
                 loadingMessages={loadingMessages}
                 regenerating={regenerating}
                 onRegenerate={handleRegenerate}

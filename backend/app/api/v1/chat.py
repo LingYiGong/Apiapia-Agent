@@ -1198,7 +1198,11 @@ async def chat_stream(
             and not single_turn_mode
             and not need_image_gen
             and not need_video_gen
-            and (browser_manager.is_enabled() or search_mode != "off")
+            and (
+                browser_manager.is_enabled()
+                or search_mode != "off"
+                or app_settings.TASK_SCHEDULER_ENABLED
+            )
         )
 
         try:

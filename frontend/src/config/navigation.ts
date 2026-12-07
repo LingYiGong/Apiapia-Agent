@@ -1,10 +1,10 @@
-import { AlignLeft, BarChart3, Brain, MessageSquare, Settings } from "lucide-react";
+import { AlignLeft, BarChart3, Brain, CalendarClock, MessageSquare, Settings } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { MessageKey, Translator } from "@/i18n";
 
 /** 全站导航定义配置 */
 
-export type NavId = "chat" | "history" | "memory" | "usage" | "settings";
+export type NavId = "chat" | "history" | "memory" | "tasks" | "usage" | "settings";
 
 /** 移动端 SPA 页签类型 */
 export type MobileTab = NavId;
@@ -80,6 +80,19 @@ export const NAV_ITEMS: readonly NavItem[] = [
     mobileTitleKey: "nav.memory.mobileTitle",
     Icon: Brain,
     tint: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+    inDesktopNav: true,
+    inMobileTabBar: true,
+  },
+  {
+    id: "tasks",
+    href: "/tasks",
+    mobileHref: "/chat?tab=tasks",
+    labelKey: "nav.tasks.label",
+    shortLabelKey: "nav.tasks.shortLabel",
+    menuLabelKey: "nav.tasks.menuLabel",
+    mobileTitleKey: "nav.tasks.mobileTitle",
+    Icon: CalendarClock,
+    tint: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
     inDesktopNav: true,
     inMobileTabBar: true,
   },

@@ -18,6 +18,12 @@ export default {
     menuLabel: "长期记忆库",
     mobileTitle: "记忆库",
   },
+  tasks: {
+    label: "任务中心",
+    shortLabel: "任务",
+    menuLabel: "后台定时任务",
+    mobileTitle: "任务中心",
+  },
   usage: {
     label: "用量",
     shortLabel: "用量",

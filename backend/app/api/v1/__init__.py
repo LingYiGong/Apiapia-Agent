@@ -8,6 +8,7 @@ from app.api.v1.models import router as models_router
 from app.api.v1.settings import router as settings_router
 from app.api.v1.speech import router as speech_router
 from app.api.v1.stats import router as stats_router
+from app.api.v1.tasks import router as tasks_router
 
 api_router = APIRouter()
 
@@ -20,3 +21,4 @@ api_router.include_router(models_router)
 api_router.include_router(settings_router)
 api_router.include_router(speech_router)
 api_router.include_router(stats_router)
+api_router.include_router(tasks_router)

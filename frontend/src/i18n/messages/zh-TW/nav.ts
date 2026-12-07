@@ -18,6 +18,12 @@ export default {
     menuLabel: "長期記憶庫",
     mobileTitle: "記憶庫",
   },
+  tasks: {
+    label: "任務中心",
+    shortLabel: "任務",
+    menuLabel: "背景定時任務",
+    mobileTitle: "任務中心",
+  },
   usage: {
     label: "用量",
     shortLabel: "用量",

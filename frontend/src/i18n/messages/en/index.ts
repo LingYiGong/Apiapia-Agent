@@ -4,6 +4,7 @@ import auth from "./auth";
 import meta from "./meta";
 import chat from "./chat";
 import memory from "./memory";
+import tasks from "./tasks";
 import settings from "./settings";
 import usage from "./usage";
 
@@ -19,6 +20,7 @@ export const messages: Messages = {
   meta,
   chat,
   memory,
+  tasks,
   settings,
   usage,
 };

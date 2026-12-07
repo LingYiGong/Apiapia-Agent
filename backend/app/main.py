@@ -154,7 +154,18 @@ async def lifespan(app: FastAPI):
 
     await _startup_sync_models()
 
+    try:
+        from app.services.tasks import task_scheduler
+        await task_scheduler.start()
+    except Exception as e:
+        logger.warning("Failed to start background task scheduler: %s", e)
+
     yield
+    try:
+        from app.services.tasks import task_scheduler
+        await task_scheduler.stop()
+    except Exception as e:
+        logger.warning("Failed to stop background task scheduler: %s", e)
     try:
         from app.api.v1.chat import drain_background_tasks
         await drain_background_tasks(timeout=10.0)
@@ -229,6 +240,7 @@ async def health_check():
     from app.services.memory.service import memory_service
     from app.services.speech.service import speech_service
     from app.services.browser import browser_manager
+    from app.services.tasks import task_scheduler
 
     db_ok, db_detail = await _probe_database()
     memory_ready = memory_service.is_configured()
@@ -263,6 +275,7 @@ async def health_check():
         "speech": speech_status,
         "browser": browser_status,
         "agent_loop": "enabled" if settings.AGENT_LOOP_ENABLED else "disabled",
+        "task_scheduler": "running" if task_scheduler.is_running else "stopped",
     }
 
     if not db_ok:

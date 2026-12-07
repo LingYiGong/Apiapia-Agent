@@ -28,6 +28,14 @@ export function getToolLabel(toolName: string, t: Translator): string {
       return t("chat.message.toolBrowserBack");
     case "browser_screenshot":
       return t("chat.message.toolBrowserScreenshot");
+    case "create_scheduled_task":
+      return t("chat.message.toolTaskCreate");
+    case "list_scheduled_tasks":
+      return t("chat.message.toolTaskList");
+    case "toggle_scheduled_task":
+      return t("chat.message.toolTaskToggle");
+    case "delete_scheduled_task":
+      return t("chat.message.toolTaskDelete");
     default:
       return t("chat.message.toolOther", { name: toolName });
   }

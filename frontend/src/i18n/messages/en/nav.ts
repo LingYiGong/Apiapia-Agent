@@ -18,6 +18,12 @@ export default {
     menuLabel: "Long-term memory",
     mobileTitle: "Memory",
   },
+  tasks: {
+    label: "Tasks",
+    shortLabel: "Tasks",
+    menuLabel: "Scheduled tasks",
+    mobileTitle: "Task Center",
+  },
   usage: {
     label: "Usage",
     shortLabel: "Usage",

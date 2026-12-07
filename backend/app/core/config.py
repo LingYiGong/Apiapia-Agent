@@ -113,6 +113,23 @@ class Settings(BaseSettings):
     BROWSER_MAX_CONCURRENT_SESSIONS: int = 4
     BROWSER_ACTION_TIMEOUT_MS: int = 25000
 
+    # Background Scheduled Tasks & Proactive Notifications
+    TASK_SCHEDULER_ENABLED: bool = True
+    TASK_SCHEDULER_POLL_SECONDS: int = 20
+    TASK_MAX_CONCURRENT_RUNS: int = 2
+
+    # Optional outbound notification defaults (per-task overrides also supported)
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM: Optional[str] = None
+    SMTP_USE_TLS: bool = True
+    DEFAULT_WEBHOOK_URL: Optional[str] = None
+    TELEGRAM_BOT_TOKEN: Optional[str] = None
+    TELEGRAM_CHAT_ID: Optional[str] = None
+    BARK_URL: Optional[str] = None
+
     model_config = SettingsConfigDict(
         case_sensitive=True,
         env_file=".env",

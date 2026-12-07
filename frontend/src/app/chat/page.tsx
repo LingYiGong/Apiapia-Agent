@@ -11,6 +11,7 @@ import { ChatArea } from "@/components/chat/ChatArea";
 import { MemorySidebar } from "@/components/chat/MemorySidebar";
 import { MobileHistoryView } from "@/components/chat/MobileHistoryView";
 import { MemoryView } from "@/components/memory/MemoryView";
+import { TasksView } from "@/components/tasks/TasksView";
 import { UsageView } from "@/components/usage/UsageView";
 import { SettingsView } from "@/components/settings/SettingsView";
 import { toast } from "sonner";
@@ -2149,6 +2150,12 @@ export default function ChatPage({
         {showSpaTab("memory") && (
           <div className="relative flex-1 overflow-hidden md:hidden">
             <MemoryView isMobileSpa onSelectMobileTab={handleSelectMobileTab} active />
+          </div>
+        )}
+
+        {showSpaTab("tasks") && (
+          <div className="relative flex-1 overflow-hidden md:hidden">
+            <TasksView isMobileSpa onSelectMobileTab={handleSelectMobileTab} active />
           </div>
         )}
 

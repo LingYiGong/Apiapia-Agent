@@ -298,3 +298,78 @@ export interface AdminOverviewStats {
   model_breakdown: ModelUsageItem[];
   daily_trend: DailyUsageItem[];
 }
+
+export type TaskScheduleType = "interval" | "daily" | "weekly" | "once";
+export type TaskNotifyChannel = "in_app" | "email" | "webhook" | "telegram" | "bark";
+
+export interface NotifyTargetConfig {
+  email?: string;
+  webhook_url?: string;
+  telegram_bot_token?: string;
+  telegram_chat_id?: string;
+  bark_url?: string;
+}
+
+export interface ScheduledTaskItem {
+  id: string;
+  name: string;
+  prompt: string;
+  schedule_type: TaskScheduleType | string;
+  interval_minutes?: number | null;
+  schedule_time?: string | null;
+  schedule_weekdays: number[];
+  timezone: string;
+  model?: string | null;
+  web_search_enabled: boolean;
+  browser_enabled: boolean;
+  notify_channels: string[];
+  notify_target: NotifyTargetConfig;
+  notify_on_change_only: boolean;
+  enabled: boolean;
+  status: "idle" | "running" | "paused" | "completed" | "error" | string;
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  last_run_status?: string | null;
+  last_result_preview?: string | null;
+  run_count: number;
+  conversation_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TaskRunItem {
+  id: string;
+  task_id: string;
+  trigger: string;
+  status: "running" | "success" | "error" | string;
+  model?: string | null;
+  output_text?: string | null;
+  error_message?: string | null;
+  tool_invocations: ToolInvocation[];
+  search_results: SearchResultItem[];
+  generated_images: GeneratedImage[];
+  notified_channels: string[];
+  notify_errors: Record<string, string>;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  duration_ms: number;
+  started_at: string;
+  finished_at?: string | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  task_id?: string | null;
+  run_id?: string | null;
+  title: string;
+  body: string;
+  level: "info" | "success" | "warning" | "error" | string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface NotificationListResponse {
+  unread_count: number;
+  items: NotificationItem[];
+}

@@ -18,6 +18,12 @@ export default {
     menuLabel: "長期記憶",
     mobileTitle: "記憶庫",
   },
+  tasks: {
+    label: "タスク",
+    shortLabel: "タスク",
+    menuLabel: "定期タスク",
+    mobileTitle: "タスクセンター",
+  },
   usage: {
     label: "使用量",
     shortLabel: "使用量",

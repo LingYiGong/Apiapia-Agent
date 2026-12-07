@@ -1,9 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { apiRequest } from "@/lib/api";
+import type { NotificationListResponse } from "@/types";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { LanguageButton } from "@/components/common/LanguageSwitcher";
 import { Button } from "@/components/ui/button";
@@ -33,6 +35,31 @@ export const DesktopNavbar: React.FC<DesktopNavbarProps> = ({ className }) => {
   const { user } = useAuth();
   const { isActive, ariaCurrent } = useActiveNav();
   const { t } = useI18n();
+  const [unreadTasks, setUnreadTasks] = useState(0);
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadTasks(0);
+      return;
+    }
+    let cancelled = false;
+    const fetchUnread = async () => {
+      try {
+        const res = await apiRequest<NotificationListResponse>(
+          "/tasks/notifications?unread_only=true&limit=1"
+        );
+        if (!cancelled) setUnreadTasks(Number(res?.unread_count || 0));
+      } catch {
+        // silent background poll
+      }
+    };
+    fetchUnread();
+    const timer = window.setInterval(fetchUnread, 60000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [user]);
 
   return (
     <header
@@ -73,6 +100,11 @@ export const DesktopNavbar: React.FC<DesktopNavbarProps> = ({ className }) => {
                   <span className="lg:hidden" aria-hidden="true">
                     {labels.shortLabel}
                   </span>
+                  {item.id === "tasks" && unreadTasks > 0 && (
+                    <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground">
+                      {unreadTasks > 99 ? "99+" : unreadTasks}
+                    </span>
+                  )}
                 </Link>
               </Button>
             );

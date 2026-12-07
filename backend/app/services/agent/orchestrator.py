@@ -96,6 +96,31 @@ async def run_agent_loop(
             run_result.hit_step_limit = True
             break
 
+        # If user took over the browser between steps, pause cleanly until they hand control back
+        if ctx.browser_session is not None and ctx.browser_session.paused_by_user:
+            await ctx.browser_session.wait_if_paused()
+            if ctx.browser_session.user_modified_since_agent and ctx.browser_session.has_open_page():
+                ctx.browser_session.user_modified_since_agent = False
+                try:
+                    from app.services.agent.tools import _format_browser_snapshot_for_llm
+
+                    fresh_snap = await ctx.browser_session.snapshot()
+                    img_bytes, meta = await ctx.browser_session.capture_live_frame(quality=58)
+                    yield AgentEvent(
+                        type="sse_event",
+                        sse_payload=ctx.browser_session.build_frame_event_payload(img_bytes, meta),
+                    )
+                    working_messages.append({
+                        "role": "user",
+                        "content": (
+                            "【用户刚刚接管并操作了浏览器，随后交回给你继续】\n"
+                            "以下是用户操作后的当前页面最新状态：\n\n"
+                            + _format_browser_snapshot_for_llm(fresh_snap)
+                        ),
+                    })
+                except Exception as sync_err:
+                    logger.debug("Failed to refresh browser state after user takeover: %s", sync_err)
+
         run_result.steps_executed = step
         step_text_parts: List[str] = []
         step_tool_calls: List[ToolCall] = []

@@ -176,6 +176,7 @@ async def execute_scheduled_task(task_id: str, trigger: str = "schedule") -> Opt
             web_search_mode="auto" if task_snapshot["web_search_enabled"] else "off",
             browser_enabled=task_snapshot["browser_enabled"] and browser_manager.is_enabled(),
             allow_task_management=False,
+            keep_browser_alive=False,
             search_results=search_results,
             generated_images=generated_images,
         )

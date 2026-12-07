@@ -58,6 +58,20 @@ export function getMediaVideoUrl(videoId: string, download = false): string {
   return `${base}/media/videos/${videoId}${qs ? `?${qs}` : ""}`;
 }
 
+export function getBrowserFrameUrl(
+  sessionId: string,
+  fresh = true,
+  cacheBust?: number
+): string {
+  const base = getApiBase();
+  const token = getToken();
+  const params = new URLSearchParams();
+  if (token) params.set("token", token);
+  params.set("fresh", fresh ? "1" : "0");
+  if (cacheBust != null) params.set("t", String(cacheBust));
+  return `${base}/browser/sessions/${sessionId}/frame?${params.toString()}`;
+}
+
 /** Error carrying the HTTP status (network failures reject with TypeError instead). */
 export class ApiError extends Error {
   status: number;
@@ -173,6 +187,17 @@ export async function streamChatResponse(
     onToolResult?: (data: { toolCallId: string; result: any }) => void;
     onImageResult?: (data: { toolCallId: string; imageId?: string | null; url: string; prompt: string; provider: string; model: string }) => void;
     onVideoResult?: (data: { toolCallId: string; videoId?: string | null; prompt: string; provider: string; model: string }) => void;
+    onBrowserFrame?: (data: {
+      session_id: string;
+      url: string;
+      title?: string;
+      frame_seq?: number;
+      paused_by_user?: boolean;
+      in_agent_turn?: boolean;
+      viewport_width?: number;
+      viewport_height?: number;
+      preview_data_url?: string;
+    }) => void;
     onToken?: (token: string) => void;
     onError?: (error: string, info?: { finishReason?: "stop" | "abort" | "error" | "length" | "content_filter" | (string & {}) }) => void;
     onDone?: (doneMeta: {
@@ -293,6 +318,8 @@ export async function streamChatResponse(
         callbacks.onImageResult?.(parsed);
       } else if (parsed.type === "video_result") {
         callbacks.onVideoResult?.(parsed);
+      } else if (parsed.type === "browser_frame") {
+        callbacks.onBrowserFrame?.(parsed);
       } else if (parsed.type === "reasoning") {
         if (typeof parsed.delta === "string") {
           if (!streamInThinking) {

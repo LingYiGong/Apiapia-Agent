@@ -1,9 +1,12 @@
-"""Safe headless Playwright browser manager and per-turn isolated browser sessions."""
+"""Safe headless Playwright browser manager and interactive live browser sessions."""
 
 import asyncio
+import base64
 import importlib.util
 import logging
 import re
+import time
+import uuid
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
@@ -12,6 +15,9 @@ from app.core.net import UnsafeURLError, ensure_public_url
 from app.services.context_manager import sanitize_untrusted_content
 
 logger = logging.getLogger("browser_service")
+
+DEFAULT_VIEWPORT_WIDTH = 1280
+DEFAULT_VIEWPORT_HEIGHT = 800
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -39,11 +45,27 @@ CAPTCHA_MARKERS = (
     "私はロボットではありません",
 )
 
+ALLOWED_USER_KEYS = frozenset({
+    "Enter",
+    "Backspace",
+    "Tab",
+    "Escape",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Space",
+    "PageUp",
+    "PageDown",
+    "Home",
+    "End",
+    "Delete",
+})
+
 # Read-only DOM inspection script that indexes visible interactive elements
 # with temporary data-apiapia-id attributes and extracts readable page text.
 SNAPSHOT_JS = r"""
 ({ maxElements, maxTextChars }) => {
-  // Clear stale markers
   document.querySelectorAll('[data-apiapia-id]').forEach(el => {
     el.removeAttribute('data-apiapia-id');
   });
@@ -93,12 +115,10 @@ SNAPSHOT_JS = r"""
       ''
     ).replace(/\s+/g, ' ').trim();
     const tag = el.tagName.toLowerCase();
-    // Skip empty non-input links/buttons
     if (!text && tag !== 'input' && tag !== 'textarea' && tag !== 'select') return;
     candidates.push({ el, inViewport, top: rect.top, tag, text });
   });
 
-  // Prioritize interactive elements visible in/near the viewport first
   candidates.sort((a, b) => {
     if (a.inViewport !== b.inViewport) return a.inViewport ? -1 : 1;
     return a.top - b.top;
@@ -180,13 +200,15 @@ def _detect_captcha(title: str, text: str) -> bool:
 
 
 class BrowserManager:
-    """Lazy-initialized shared Chromium process with concurrency capping."""
+    """Lazy-initialized shared Chromium process with live session registry & idle reaper."""
 
     def __init__(self) -> None:
         self._lock = asyncio.Lock()
         self._playwright: Any = None
         self._browser: Any = None
         self._semaphore: Optional[asyncio.Semaphore] = None
+        self._sessions: Dict[str, "BrowserSession"] = {}
+        self._reaper_task: Optional[asyncio.Task] = None
 
     @staticmethod
     def is_installed() -> bool:
@@ -200,6 +222,56 @@ class BrowserManager:
             limit = max(1, int(getattr(settings, "BROWSER_MAX_CONCURRENT_SESSIONS", 4)))
             self._semaphore = asyncio.Semaphore(limit)
         return self._semaphore
+
+    def _ensure_reaper(self) -> None:
+        if self._reaper_task is not None and not self._reaper_task.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+            self._reaper_task = loop.create_task(self._reaper_loop(), name="browser-session-reaper")
+        except RuntimeError:
+            pass
+
+    async def _reaper_loop(self) -> None:
+        while True:
+            try:
+                await asyncio.sleep(30.0)
+                await self.reap_idle_sessions()
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                logger.warning("Browser session reaper error: %s", exc)
+
+    async def reap_idle_sessions(self) -> int:
+        ttl = max(30, int(getattr(settings, "BROWSER_SESSION_IDLE_TTL_SECONDS", 180)))
+        now = time.time()
+        to_close: List[BrowserSession] = []
+        for sess in list(self._sessions.values()):
+            if sess.closed:
+                self._sessions.pop(sess.session_id, None)
+                continue
+            if not sess.in_agent_turn and (now - sess.last_activity_at) >= ttl:
+                to_close.append(sess)
+        for sess in to_close:
+            logger.info("Reaping idle browser session %s (user=%s)", sess.session_id, sess.user_id)
+            await sess.close()
+        return len(to_close)
+
+    def _evict_excess_user_sessions(self, user_id: str, keep_id: str) -> None:
+        max_per_user = max(1, int(getattr(settings, "BROWSER_MAX_USER_SESSIONS", 2)))
+        user_sessions = [
+            s for s in self._sessions.values()
+            if s.user_id == user_id and s.session_id != keep_id and not s.closed and not s.in_agent_turn
+        ]
+        if len(user_sessions) < max_per_user:
+            return
+        user_sessions.sort(key=lambda s: s.last_activity_at)
+        excess = user_sessions[: len(user_sessions) - max_per_user + 1]
+        for old in excess:
+            try:
+                asyncio.get_running_loop().create_task(old.close())
+            except RuntimeError:
+                pass
 
     async def get_browser(self) -> Any:
         if not getattr(settings, "BROWSER_ENABLED", True):
@@ -255,18 +327,84 @@ class BrowserManager:
             self._playwright = None
 
     async def close(self) -> None:
+        if self._reaper_task and not self._reaper_task.done():
+            self._reaper_task.cancel()
+            try:
+                await self._reaper_task
+            except asyncio.CancelledError:
+                pass
+            self._reaper_task = None
+
+        for sess in list(self._sessions.values()):
+            try:
+                await sess.close()
+            except Exception:
+                pass
+        self._sessions.clear()
+
         async with self._lock:
             await self._close_locked()
         logger.info("Playwright browser manager shut down.")
 
-    def create_session(self, locale: str = "zh-CN") -> "BrowserSession":
-        return BrowserSession(self, locale=locale)
+    def create_session(self, locale: str = "zh-CN", user_id: str = "") -> "BrowserSession":
+        sess = BrowserSession(self, locale=locale, user_id=user_id)
+        if user_id:
+            self._sessions[sess.session_id] = sess
+            self._ensure_reaper()
+            self._evict_excess_user_sessions(user_id=user_id, keep_id=sess.session_id)
+        return sess
+
+    def get_session(self, session_id: str) -> Optional["BrowserSession"]:
+        sess = self._sessions.get(session_id)
+        if sess is None or sess.closed:
+            return None
+        return sess
+
+    async def release_turn_session(self, sess: "BrowserSession", keep_alive: bool = True) -> None:
+        """Called when a chat turn ends: keep open page alive for interactive takeover or close if unused."""
+        sess.in_agent_turn = False
+        sess.resume_for_agent()
+        sess.touch()
+        if not keep_alive or not sess.has_open_page():
+            await sess.close()
+        elif sess.session_id in self._sessions:
+            self._ensure_reaper()
+            self._evict_excess_user_sessions(user_id=sess.user_id, keep_id=sess.session_id)
+
+    async def close_session(self, session_id: str) -> bool:
+        sess = self._sessions.get(session_id)
+        if sess is None:
+            return False
+        await sess.close()
+        return True
+
+    def unregister_session(self, session_id: str) -> None:
+        self._sessions.pop(session_id, None)
 
 
 class BrowserSession:
-    """Ephemeral, SSRF-guarded BrowserContext + Page scoped to a single chat turn."""
+    """SSRF-guarded interactive BrowserContext + Page supporting live frames & user takeover."""
 
-    def __init__(self, manager: BrowserManager, locale: str = "zh-CN") -> None:
+    def __init__(self, manager: BrowserManager, locale: str = "zh-CN", user_id: str = "") -> None:
+        self.session_id: str = uuid.uuid4().hex
+        self.user_id: str = user_id
+        self.viewport_width: int = DEFAULT_VIEWPORT_WIDTH
+        self.viewport_height: int = DEFAULT_VIEWPORT_HEIGHT
+        self.in_agent_turn: bool = True
+        self.closed: bool = False
+
+        self.paused_by_user: bool = False
+        self.user_modified_since_agent: bool = False
+        self._resume_event = asyncio.Event()
+        self._resume_event.set()
+        self._page_lock = asyncio.Lock()
+
+        self.latest_frame: Optional[bytes] = None
+        self.latest_frame_seq: int = 0
+        self.latest_url: str = ""
+        self.latest_title: str = ""
+        self.last_activity_at: float = time.time()
+
         self._manager = manager
         self._locale = LOCALE_MAP.get(locale, "zh-CN")
         self._context: Any = None
@@ -275,7 +413,51 @@ class BrowserSession:
         self._host_safety_cache: Dict[Tuple[str, int], bool] = {}
         self._timeout_ms = int(getattr(settings, "BROWSER_ACTION_TIMEOUT_MS", 25000))
 
+    def touch(self) -> None:
+        self.last_activity_at = time.time()
+
+    def has_open_page(self) -> bool:
+        return self._page is not None and not self._page.is_closed() and not self.closed
+
+    def pause_for_user(self) -> None:
+        """Pause AI agent actions so the human user can interact freely."""
+        self.paused_by_user = True
+        self._resume_event.clear()
+        self.touch()
+
+    def resume_for_agent(self) -> None:
+        """Hand control back to the AI agent."""
+        self.paused_by_user = False
+        self._resume_event.set()
+        self.touch()
+
+    async def wait_if_paused(self, timeout: float = 300.0) -> None:
+        """Wait while the user has taken over control of this browser session."""
+        if not self.paused_by_user:
+            return
+        try:
+            await asyncio.wait_for(self._resume_event.wait(), timeout=timeout)
+        except asyncio.TimeoutError:
+            self.resume_for_agent()
+
+    def get_state(self) -> Dict[str, Any]:
+        return {
+            "session_id": self.session_id,
+            "url": self.latest_url or (self._page.url if self.has_open_page() else ""),
+            "title": self.latest_title,
+            "viewport_width": self.viewport_width,
+            "viewport_height": self.viewport_height,
+            "paused_by_user": self.paused_by_user,
+            "in_agent_turn": self.in_agent_turn,
+            "frame_seq": self.latest_frame_seq,
+            "active": self.has_open_page(),
+            "closed": self.closed,
+            "idle_ttl_seconds": int(getattr(settings, "BROWSER_SESSION_IDLE_TTL_SECONDS", 180)),
+        }
+
     async def _ensure_page(self) -> Any:
+        if self.closed:
+            raise BrowserError("该浏览器会话已关闭。")
         if self._page is not None and not self._page.is_closed():
             return self._page
 
@@ -290,7 +472,7 @@ class BrowserSession:
         try:
             browser = await self._manager.get_browser()
             self._context = await browser.new_context(
-                viewport={"width": 1280, "height": 800},
+                viewport={"width": self.viewport_width, "height": self.viewport_height},
                 user_agent=DEFAULT_USER_AGENT,
                 locale=self._locale,
                 accept_downloads=False,
@@ -300,6 +482,7 @@ class BrowserSession:
             self._page = await self._context.new_page()
             self._page.set_default_timeout(self._timeout_ms)
             self._page.set_default_navigation_timeout(self._timeout_ms)
+            self.touch()
             return self._page
         except Exception:
             await self.close()
@@ -333,7 +516,6 @@ class BrowserSession:
         parsed = urlparse(url)
         scheme = (parsed.scheme or "").lower()
 
-        # Allow inline data/blob subresources (never top-level documents)
         if scheme in ("data", "blob") and req.resource_type != "document":
             await route.continue_()
             return
@@ -375,46 +557,92 @@ class BrowserSession:
             lines.append(f"[{el['id']}] <{tag}{el_type}> {text}{href}".strip())
         return "\n".join(lines)
 
-    async def snapshot(self, max_text_chars: int = 5500, max_elements: int = 60) -> Dict[str, Any]:
-        if self._page is None or self._page.is_closed():
-            raise BrowserError("当前尚未打开任何网页，请先调用 browser_open 打开一个网址。")
-
-        data = await self._page.evaluate(
-            SNAPSHOT_JS,
-            {"maxElements": max_elements, "maxTextChars": max_text_chars},
-        )
-        url = data.get("url", "")
-        title = data.get("title", "")
-        raw_text = data.get("text", "")
-        elements = data.get("elements") or []
-        captcha_detected = _detect_captcha(title, raw_text)
-
-        safe_text = sanitize_untrusted_content(
-            raw_text,
-            source_type="webpage",
-            source_name=url or "page",
-        )
-
-        result: Dict[str, Any] = {
-            "url": url,
-            "title": title,
-            "scroll": {
-                "y": data.get("scrollY", 0),
-                "total_height": data.get("scrollHeight", 0),
-                "viewport_height": data.get("viewportHeight", 800),
-            },
-            "interactive_elements_count": len(elements),
-            "interactive_elements": self._format_elements_brief(elements),
-            "page_text": safe_text,
-            "text_truncated": bool(data.get("textTruncated")),
-        }
-        if captcha_detected:
-            result["captcha_detected"] = True
-            result["notice"] = (
-                "检测到该页面存在人机验证/反爬拦截（CAPTCHA / Turnstile）。"
-                "请勿尝试绕过，直接如实告知用户该网站需要人工验证，并建议换其他来源或由用户自行打开。"
+    async def capture_live_frame(self, quality: int = 62) -> Tuple[bytes, Dict[str, Any]]:
+        """Capture and cache a live viewport JPEG frame for frontend preview & interactive view."""
+        async with self._page_lock:
+            if not self.has_open_page():
+                if self.latest_frame is not None:
+                    return self.latest_frame, self.get_state()
+                raise BrowserError("当前尚未打开任何网页。")
+            img_bytes = await self._page.screenshot(
+                type="jpeg",
+                quality=max(30, min(int(quality), 90)),
+                full_page=False,
+                timeout=12000,
             )
-        return result
+            try:
+                title = await self._page.title()
+            except Exception:
+                title = self.latest_title
+            self.latest_frame = img_bytes
+            self.latest_frame_seq += 1
+            self.latest_url = self._page.url or self.latest_url
+            self.latest_title = title or self.latest_title
+            self.touch()
+            return img_bytes, self.get_state()
+
+    def build_frame_event_payload(self, img_bytes: bytes, meta: Dict[str, Any]) -> Dict[str, Any]:
+        b64 = base64.b64encode(img_bytes).decode("ascii")
+        return {
+            "type": "browser_frame",
+            "session_id": self.session_id,
+            "url": meta.get("url") or self.latest_url,
+            "title": meta.get("title") or self.latest_title,
+            "frame_seq": meta.get("frame_seq", self.latest_frame_seq),
+            "paused_by_user": self.paused_by_user,
+            "in_agent_turn": self.in_agent_turn,
+            "viewport_width": self.viewport_width,
+            "viewport_height": self.viewport_height,
+            "preview_data_url": f"data:image/jpeg;base64,{b64}",
+        }
+
+    # ── AI Agent Actions ─────────────────────────────────────────────────────
+
+    async def snapshot(self, max_text_chars: int = 5500, max_elements: int = 60) -> Dict[str, Any]:
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("当前尚未打开任何网页，请先调用 browser_open 打开一个网址。")
+
+            data = await self._page.evaluate(
+                SNAPSHOT_JS,
+                {"maxElements": max_elements, "maxTextChars": max_text_chars},
+            )
+            url = data.get("url", "")
+            title = data.get("title", "")
+            raw_text = data.get("text", "")
+            elements = data.get("elements") or []
+            captcha_detected = _detect_captcha(title, raw_text)
+
+            self.latest_url = url or self.latest_url
+            self.latest_title = title or self.latest_title
+            self.touch()
+
+            safe_text = sanitize_untrusted_content(
+                raw_text,
+                source_type="webpage",
+                source_name=url or "page",
+            )
+
+            result: Dict[str, Any] = {
+                "url": url,
+                "title": title,
+                "scroll": {
+                    "y": data.get("scrollY", 0),
+                    "total_height": data.get("scrollHeight", 0),
+                    "viewport_height": data.get("viewportHeight", 800),
+                },
+                "interactive_elements_count": len(elements),
+                "interactive_elements": self._format_elements_brief(elements),
+                "page_text": safe_text,
+                "text_truncated": bool(data.get("textTruncated")),
+            }
+            if captcha_detected:
+                result["captcha_detected"] = True
+                result["notice"] = (
+                    "检测到该页面存在人机验证/反爬拦截（CAPTCHA / Turnstile）。"
+                    "请勿尝试绕过，提示用户可以直接点击聊天中的浏览器预览画面接管操作完成验证，或更换其他来源。"
+                )
+            return result
 
     async def open_url(self, url: str) -> Dict[str, Any]:
         target = normalize_target_url(url)
@@ -423,23 +651,24 @@ class BrowserSession:
         except UnsafeURLError as e:
             raise BrowserError(f"出于安全限制，无法访问该网址：{e}") from e
 
-        page = await self._ensure_page()
-        try:
-            await page.goto(target, wait_until="domcontentloaded", timeout=self._timeout_ms)
-        except Exception as e:
-            raise BrowserError(f"打开网页失败 ({target}): {e}") from e
+        async with self._page_lock:
+            page = await self._ensure_page()
+            try:
+                await page.goto(target, wait_until="domcontentloaded", timeout=self._timeout_ms)
+            except Exception as e:
+                raise BrowserError(f"打开网页失败 ({target}): {e}") from e
 
-        await self._settle(page, wait_ms=900)
+            await self._settle(page, wait_ms=900)
 
-        final_url = page.url or ""
-        if final_url.startswith(("http://", "https://")) and not await self._is_url_safe(final_url):
-            await page.goto("about:blank")
-            raise BrowserError("网页重定向到了受限制的内网/非公开地址，已自动拦截。")
+            final_url = page.url or ""
+            if final_url.startswith(("http://", "https://")) and not await self._is_url_safe(final_url):
+                await page.goto("about:blank")
+                raise BrowserError("网页重定向到了受限制的内网/非公开地址，已自动拦截。")
 
         return await self.snapshot()
 
-    async def _locate(self, element_id: Optional[int], text: Optional[str], selector: Optional[str]) -> Any:
-        if self._page is None or self._page.is_closed():
+    async def _locate_unlocked(self, element_id: Optional[int], text: Optional[str], selector: Optional[str]) -> Any:
+        if not self.has_open_page():
             raise BrowserError("当前尚未打开任何网页，请先调用 browser_open。")
         if element_id is not None:
             loc = self._page.locator(f'[data-apiapia-id="{int(element_id)}"]').first
@@ -466,38 +695,37 @@ class BrowserSession:
         text: Optional[str] = None,
         selector: Optional[str] = None,
     ) -> Dict[str, Any]:
-        loc = await self._locate(element_id=element_id, text=text, selector=selector)
-        assert self._context is not None and self._page is not None
+        async with self._page_lock:
+            loc = await self._locate_unlocked(element_id=element_id, text=text, selector=selector)
+            assert self._context is not None and self._page is not None
 
-        existing_pages = list(self._context.pages)
-        try:
-            await loc.scroll_into_view_if_needed(timeout=5000)
-        except Exception:
-            pass
-
-        try:
-            await loc.click(timeout=10000)
-        except Exception:
-            # Fallback to force click for custom styled overlays/links
+            existing_pages = list(self._context.pages)
             try:
-                await loc.click(timeout=8000, force=True)
-            except Exception as e:
-                raise BrowserError(f"点击元素失败: {e}") from e
+                await loc.scroll_into_view_if_needed(timeout=5000)
+            except Exception:
+                pass
 
-        await asyncio.sleep(0.5)
-        # If click opened a new tab, follow it safely
-        new_pages = [p for p in self._context.pages if p not in existing_pages and not p.is_closed()]
-        if new_pages:
-            target_page = new_pages[-1]
-            target_page.set_default_timeout(self._timeout_ms)
-            target_page.set_default_navigation_timeout(self._timeout_ms)
-            self._page = target_page
+            try:
+                await loc.click(timeout=10000)
+            except Exception:
+                try:
+                    await loc.click(timeout=8000, force=True)
+                except Exception as e:
+                    raise BrowserError(f"点击元素失败: {e}") from e
 
-        await self._settle(self._page, wait_ms=700)
-        final_url = self._page.url or ""
-        if final_url.startswith(("http://", "https://")) and not await self._is_url_safe(final_url):
-            await self._page.goto("about:blank")
-            raise BrowserError("点击后跳转到了受限制的内网地址，已自动拦截。")
+            await asyncio.sleep(0.5)
+            new_pages = [p for p in self._context.pages if p not in existing_pages and not p.is_closed()]
+            if new_pages:
+                target_page = new_pages[-1]
+                target_page.set_default_timeout(self._timeout_ms)
+                target_page.set_default_navigation_timeout(self._timeout_ms)
+                self._page = target_page
+
+            await self._settle(self._page, wait_ms=700)
+            final_url = self._page.url or ""
+            if final_url.startswith(("http://", "https://")) and not await self._is_url_safe(final_url):
+                await self._page.goto("about:blank")
+                raise BrowserError("点击后跳转到了受限制的内网地址，已自动拦截。")
 
         return await self.snapshot()
 
@@ -509,72 +737,203 @@ class BrowserSession:
         press_enter: bool = True,
         clear_first: bool = True,
     ) -> Dict[str, Any]:
-        loc = await self._locate(element_id=element_id, text=None, selector=selector)
-        assert self._page is not None
+        async with self._page_lock:
+            loc = await self._locate_unlocked(element_id=element_id, text=None, selector=selector)
+            assert self._page is not None
 
-        try:
-            await loc.scroll_into_view_if_needed(timeout=5000)
-        except Exception:
-            pass
+            try:
+                await loc.scroll_into_view_if_needed(timeout=5000)
+            except Exception:
+                pass
 
-        try:
-            if clear_first:
-                await loc.fill(text, timeout=10000)
-            else:
-                await loc.click(timeout=8000)
-                await loc.type(text, delay=20, timeout=10000)
-            if press_enter:
-                await loc.press("Enter", timeout=8000)
-        except Exception as e:
-            raise BrowserError(f"输入文字失败: {e}") from e
+            try:
+                if clear_first:
+                    await loc.fill(text, timeout=10000)
+                else:
+                    await loc.click(timeout=8000)
+                    await loc.type(text, delay=20, timeout=10000)
+                if press_enter:
+                    await loc.press("Enter", timeout=8000)
+            except Exception as e:
+                raise BrowserError(f"输入文字失败: {e}") from e
 
-        await self._settle(self._page, wait_ms=900)
+            await self._settle(self._page, wait_ms=900)
+
         return await self.snapshot()
 
     async def scroll(self, direction: str = "down", amount: int = 700) -> Dict[str, Any]:
-        if self._page is None or self._page.is_closed():
-            raise BrowserError("当前尚未打开任何网页，请先调用 browser_open。")
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("当前尚未打开任何网页，请先调用 browser_open。")
 
-        dir_lower = (direction or "down").lower().strip()
-        px = max(100, min(int(amount or 700), 3000))
-        if dir_lower == "up":
-            await self._page.evaluate(f"window.scrollBy(0, -{px})")
-        elif dir_lower == "top":
-            await self._page.evaluate("window.scrollTo(0, 0)")
-        elif dir_lower == "bottom":
-            await self._page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        else:
-            await self._page.evaluate(f"window.scrollBy(0, {px})")
+            dir_lower = (direction or "down").lower().strip()
+            px = max(100, min(int(amount or 700), 3000))
+            if dir_lower == "up":
+                await self._page.evaluate(f"window.scrollBy(0, -{px})")
+            elif dir_lower == "top":
+                await self._page.evaluate("window.scrollTo(0, 0)")
+            elif dir_lower == "bottom":
+                await self._page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            else:
+                await self._page.evaluate(f"window.scrollBy(0, {px})")
 
-        await asyncio.sleep(0.45)
+            await asyncio.sleep(0.45)
+
         return await self.snapshot()
 
     async def go_back(self) -> Dict[str, Any]:
-        if self._page is None or self._page.is_closed():
-            raise BrowserError("当前尚未打开任何网页。")
-        try:
-            await self._page.go_back(wait_until="domcontentloaded", timeout=15000)
-        except Exception as e:
-            raise BrowserError(f"返回上一页失败: {e}") from e
-        await self._settle(self._page, wait_ms=600)
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("当前尚未打开任何网页。")
+            try:
+                await self._page.go_back(wait_until="domcontentloaded", timeout=15000)
+            except Exception as e:
+                raise BrowserError(f"返回上一页失败: {e}") from e
+            await self._settle(self._page, wait_ms=600)
+
         return await self.snapshot()
 
     async def screenshot(self, full_page: bool = False) -> Tuple[bytes, Dict[str, Any]]:
-        if self._page is None or self._page.is_closed():
-            raise BrowserError("当前尚未打开任何网页，无法截屏。")
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("当前尚未打开任何网页，无法截屏。")
+            try:
+                img_bytes = await self._page.screenshot(
+                    type="jpeg",
+                    quality=78,
+                    full_page=bool(full_page),
+                    timeout=15000,
+                )
+                title = await self._page.title()
+                self.latest_url = self._page.url or self.latest_url
+                self.latest_title = title or self.latest_title
+                self.touch()
+                return img_bytes, {"url": self.latest_url, "title": self.latest_title}
+            except Exception as e:
+                raise BrowserError(f"网页截屏失败: {e}") from e
+
+    # ── Interactive Human Takeover Actions ───────────────────────────────────
+
+    async def user_click(self, x: float, y: float, double_click: bool = False) -> Tuple[bytes, Dict[str, Any]]:
+        cx = max(0.0, min(float(x), float(self.viewport_width - 1)))
+        cy = max(0.0, min(float(y), float(self.viewport_height - 1)))
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("该浏览器会话已关闭或尚未打开页面。")
+            existing_pages = list(self._context.pages)
+            if double_click:
+                await self._page.mouse.dblclick(cx, cy)
+            else:
+                await self._page.mouse.click(cx, cy)
+            await asyncio.sleep(0.35)
+            new_pages = [p for p in self._context.pages if p not in existing_pages and not p.is_closed()]
+            if new_pages:
+                target_page = new_pages[-1]
+                target_page.set_default_timeout(self._timeout_ms)
+                target_page.set_default_navigation_timeout(self._timeout_ms)
+                self._page = target_page
+            await self._settle(self._page, wait_ms=250)
+            final_url = self._page.url or ""
+            if final_url.startswith(("http://", "https://")) and not await self._is_url_safe(final_url):
+                await self._page.goto("about:blank")
+                raise BrowserError("点击后跳转到了受限制的内网地址，已自动拦截。")
+            self.user_modified_since_agent = True
+        return await self.capture_live_frame(quality=65)
+
+    async def user_type(self, text: str, press_enter: bool = False) -> Tuple[bytes, Dict[str, Any]]:
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("该浏览器会话已关闭或尚未打开页面。")
+            if text:
+                await self._page.keyboard.type(text, delay=15)
+            if press_enter:
+                await self._page.keyboard.press("Enter")
+                await self._settle(self._page, wait_ms=450)
+            else:
+                await asyncio.sleep(0.15)
+            self.user_modified_since_agent = True
+        return await self.capture_live_frame(quality=65)
+
+    async def user_press(self, key: str) -> Tuple[bytes, Dict[str, Any]]:
+        clean_key = (key or "").strip()
+        if clean_key not in ALLOWED_USER_KEYS:
+            raise BrowserError(f"不支持的按键: {clean_key}")
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("该浏览器会话已关闭或尚未打开页面。")
+            await self._page.keyboard.press(clean_key)
+            await asyncio.sleep(0.25)
+            self.user_modified_since_agent = True
+        return await self.capture_live_frame(quality=65)
+
+    async def user_scroll(self, delta_x: int = 0, delta_y: int = 450) -> Tuple[bytes, Dict[str, Any]]:
+        dx = max(-2000, min(int(delta_x or 0), 2000))
+        dy = max(-2500, min(int(delta_y or 0), 2500))
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("该浏览器会话已关闭或尚未打开页面。")
+            await self._page.mouse.wheel(dx, dy)
+            await asyncio.sleep(0.25)
+            self.user_modified_since_agent = True
+        return await self.capture_live_frame(quality=65)
+
+    async def user_navigate(self, url: str) -> Tuple[bytes, Dict[str, Any]]:
+        target = normalize_target_url(url)
         try:
-            img_bytes = await self._page.screenshot(
-                type="jpeg",
-                quality=78,
-                full_page=bool(full_page),
-                timeout=15000,
-            )
-            title = await self._page.title()
-            return img_bytes, {"url": self._page.url or "", "title": title or ""}
-        except Exception as e:
-            raise BrowserError(f"网页截屏失败: {e}") from e
+            await ensure_public_url(target, allow_http=True)
+        except UnsafeURLError as e:
+            raise BrowserError(f"出于安全限制，无法访问该网址：{e}") from e
+        async with self._page_lock:
+            page = await self._ensure_page()
+            await page.goto(target, wait_until="domcontentloaded", timeout=self._timeout_ms)
+            await self._settle(page, wait_ms=600)
+            final_url = page.url or ""
+            if final_url.startswith(("http://", "https://")) and not await self._is_url_safe(final_url):
+                await page.goto("about:blank")
+                raise BrowserError("网页重定向到了受限制的内网地址，已自动拦截。")
+            self.user_modified_since_agent = True
+        return await self.capture_live_frame(quality=65)
+
+    async def user_back(self) -> Tuple[bytes, Dict[str, Any]]:
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("该浏览器会话已关闭或尚未打开页面。")
+            try:
+                await self._page.go_back(wait_until="domcontentloaded", timeout=15000)
+            except Exception:
+                pass
+            await self._settle(self._page, wait_ms=350)
+            self.user_modified_since_agent = True
+        return await self.capture_live_frame(quality=65)
+
+    async def user_forward(self) -> Tuple[bytes, Dict[str, Any]]:
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("该浏览器会话已关闭或尚未打开页面。")
+            try:
+                await self._page.go_forward(wait_until="domcontentloaded", timeout=15000)
+            except Exception:
+                pass
+            await self._settle(self._page, wait_ms=350)
+            self.user_modified_since_agent = True
+        return await self.capture_live_frame(quality=65)
+
+    async def user_reload(self) -> Tuple[bytes, Dict[str, Any]]:
+        async with self._page_lock:
+            if not self.has_open_page():
+                raise BrowserError("该浏览器会话已关闭或尚未打开页面。")
+            await self._page.reload(wait_until="domcontentloaded", timeout=20000)
+            await self._settle(self._page, wait_ms=450)
+            self.user_modified_since_agent = True
+        return await self.capture_live_frame(quality=65)
 
     async def close(self) -> None:
+        self.closed = True
+        self.in_agent_turn = False
+        self.paused_by_user = False
+        self._resume_event.set()
+        self._manager.unregister_session(self.session_id)
+
         if self._context is not None:
             try:
                 await self._context.close()

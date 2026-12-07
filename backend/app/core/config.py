@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     AGENT_MAX_STEPS: int = 10
     BROWSER_ENABLED: bool = True
     BROWSER_MAX_CONCURRENT_SESSIONS: int = 4
+    BROWSER_MAX_USER_SESSIONS: int = 2
+    BROWSER_SESSION_IDLE_TTL_SECONDS: int = 180
     BROWSER_ACTION_TIMEOUT_MS: int = 25000
 
     # Background Scheduled Tasks & Proactive Notifications

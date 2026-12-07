@@ -373,3 +373,15 @@ export interface NotificationListResponse {
   unread_count: number;
   items: NotificationItem[];
 }
+
+export interface BrowserFrameState {
+  session_id: string;
+  url: string;
+  title?: string;
+  frame_seq?: number;
+  paused_by_user?: boolean;
+  in_agent_turn?: boolean;
+  viewport_width?: number;
+  viewport_height?: number;
+  preview_data_url?: string;
+}

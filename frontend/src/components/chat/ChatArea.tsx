@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
-import { Message, AttachmentItem, SearchResultItem, ToolInvocation } from "@/types";
+import { Message, AttachmentItem, SearchResultItem, ToolInvocation, BrowserFrameState } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -22,6 +22,8 @@ import { useIsTrialMode } from "@/hooks/useIsTrialMode";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { ChatMessageItem } from "./ChatMessageItem";
 import { getToolArgsSummary, getToolLabel, isBrowserTool } from "./toolLabels";
+import { LiveBrowserCard } from "./LiveBrowserCard";
+import { BrowserTakeoverModal } from "./BrowserTakeoverModal";
 import { renderMessageBody, SearchSources } from "./markdown";
 import {
   ArrowUp,
@@ -181,6 +183,9 @@ interface ChatAreaProps {
   };
   streamingSearchResults?: SearchResultItem[] | null;
   streamingToolInvocations?: ToolInvocation[];
+  streamingBrowserFrame?: BrowserFrameState | null;
+  recentBrowserFrames?: Record<string, BrowserFrameState>;
+  onUpdateBrowserFrame?: (frame: BrowserFrameState) => void;
   loadingMessages?: boolean;
   regenerating?: boolean;
   onRegenerate?: (assistantMessageId: string) => void;
@@ -214,6 +219,9 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   searchStatus = { state: "idle" },
   streamingSearchResults = null,
   streamingToolInvocations = [],
+  streamingBrowserFrame = null,
+  recentBrowserFrames = {},
+  onUpdateBrowserFrame,
   loadingMessages = false,
   regenerating = false,
   onRegenerate,
@@ -348,6 +356,14 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   }, [draftKey]);
   const [previewImage, setPreviewImage] = useState<{ src: string; alt?: string } | null>(null);
   const [previewFile, setPreviewFile] = useState<PreviewableFile | null>(null);
+  const [takeoverBrowserSession, setTakeoverBrowserSession] = useState<BrowserFrameState | null>(null);
+
+  const activeTakeoverSession =
+    takeoverBrowserSession && streamingBrowserFrame?.session_id === takeoverBrowserSession.session_id
+      ? streamingBrowserFrame
+      : takeoverBrowserSession && recentBrowserFrames[takeoverBrowserSession.session_id]
+      ? recentBrowserFrames[takeoverBrowserSession.session_id]
+      : takeoverBrowserSession;
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   // ── Quoted Message State ──
@@ -669,7 +685,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     if (!userScrolledAwayRef.current) {
       scrollToBottom(false, false);
     }
-  }, [streamingContent, isWaitingForFirstToken, streamingSearchResults, streamingToolInvocations]);
+  }, [streamingContent, isWaitingForFirstToken, streamingSearchResults, streamingToolInvocations, streamingBrowserFrame]);
 
   useLayoutEffect(() => {
     if (messages.length === 0) {
@@ -1232,6 +1248,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 onCopy={handleCopyMessage}
                 onImageClick={handleImageClick}
                 onFileClick={(file) => setPreviewFile(file)}
+                recentBrowserFrames={recentBrowserFrames}
+                onOpenBrowserSession={(frame) => setTakeoverBrowserSession(frame)}
                 canRegenerate={
                   !!onRegenerate && !isStreaming && !regenerating && msg.role === "assistant" && !!msg.id
                 }
@@ -1283,36 +1301,45 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                       )}
                     </div>
                   ) : streamingToolInvocations.length > 0 ? (
-                    <div className="w-full space-y-1.5">
-                      {streamingToolInvocations.map((tool) => {
-                        const summary = getToolArgsSummary(tool);
-                        return (
-                          <div
-                            key={tool.toolCallId}
-                            className="inline-flex max-w-full items-center gap-1.5 sm:gap-2 rounded-full border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs text-foreground sm:text-sm shadow-2xs select-none mr-1.5"
-                          >
-                            {tool.state === "call" ? (
-                              <RotateCw className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
-                            ) : isBrowserTool(tool.toolName) ? (
-                              <Globe className="h-3.5 w-3.5 shrink-0 text-primary" />
-                            ) : (
-                              <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
-                            )}
-                            <span className="shrink-0 font-medium">{getToolLabel(tool.toolName, t)}</span>
-                            {summary && (
-                              <span className="truncate min-w-0 font-mono text-2xs sm:text-xs text-muted-foreground" title={summary}>
-                                {summary}
-                              </span>
-                            )}
-                            {tool.state === "call" && streamStartedAt && (
-                              <span className="shrink-0 whitespace-nowrap flex items-center gap-1 font-mono text-2xs sm:text-xs opacity-75 tabular-nums text-muted-foreground">
-                                <span className="opacity-40 select-none">·</span>
-                                <ElapsedSeconds startedAt={streamStartedAt} />
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
+                    <div className="w-full space-y-2">
+                      <div>
+                        {streamingToolInvocations.map((tool) => {
+                          const summary = getToolArgsSummary(tool);
+                          return (
+                            <div
+                              key={tool.toolCallId}
+                              className="inline-flex max-w-full items-center gap-1.5 sm:gap-2 rounded-full border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs text-foreground sm:text-sm shadow-2xs select-none mr-1.5 mb-1"
+                            >
+                              {tool.state === "call" ? (
+                                <RotateCw className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+                              ) : isBrowserTool(tool.toolName) ? (
+                                <Globe className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              ) : (
+                                <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              )}
+                              <span className="shrink-0 font-medium">{getToolLabel(tool.toolName, t)}</span>
+                              {summary && (
+                                <span className="truncate min-w-0 font-mono text-2xs sm:text-xs text-muted-foreground" title={summary}>
+                                  {summary}
+                                </span>
+                              )}
+                              {tool.state === "call" && streamStartedAt && (
+                                <span className="shrink-0 whitespace-nowrap flex items-center gap-1 font-mono text-2xs sm:text-xs opacity-75 tabular-nums text-muted-foreground">
+                                  <span className="opacity-40 select-none">·</span>
+                                  <ElapsedSeconds startedAt={streamStartedAt} />
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {streamingBrowserFrame && (
+                        <LiveBrowserCard
+                          frame={streamingBrowserFrame}
+                          isLive
+                          onOpenTakeover={(frame) => setTakeoverBrowserSession(frame)}
+                        />
+                      )}
                     </div>
                   ) : (
                     <div className="inline-flex max-w-full items-center gap-1.5 sm:gap-2 rounded-full border border-border/60 bg-surface-3/50 px-3 py-1.5 text-xs text-muted-foreground sm:text-sm shadow-2xs select-none">
@@ -1363,6 +1390,15 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                         );
                       })}
                     </div>
+                  )}
+
+                  {streamingBrowserFrame && (
+                    <LiveBrowserCard
+                      frame={streamingBrowserFrame}
+                      isLive
+                      onOpenTakeover={(frame) => setTakeoverBrowserSession(frame)}
+                      className="mb-3"
+                    />
                   )}
 
                   <div className="relative">
@@ -1913,6 +1949,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         file={previewFile}
         open={!!previewFile}
         onOpenChange={(open) => !open && setPreviewFile(null)}
+      />
+
+      <BrowserTakeoverModal
+        open={!!takeoverBrowserSession}
+        onOpenChange={(open) => !open && setTakeoverBrowserSession(null)}
+        session={activeTakeoverSession}
+        onSessionUpdate={(updated) => {
+          setTakeoverBrowserSession(updated);
+          onUpdateBrowserFrame?.(updated);
+        }}
       />
     </div>
   );

@@ -38,6 +38,7 @@ class ToolContext:
     web_search_mode: str = "auto"
     browser_enabled: bool = True
     allow_task_management: bool = True
+    keep_browser_alive: bool = True
     browser_session: Optional[BrowserSession] = None
     search_results: List[Dict[str, Any]] = field(default_factory=list)
     search_queries: List[str] = field(default_factory=list)
@@ -45,12 +46,18 @@ class ToolContext:
 
     def get_or_create_browser(self) -> BrowserSession:
         if self.browser_session is None:
-            self.browser_session = browser_manager.create_session(locale=self.locale)
+            self.browser_session = browser_manager.create_session(
+                locale=self.locale,
+                user_id=self.user_id,
+            )
         return self.browser_session
 
     async def aclose(self) -> None:
         if self.browser_session is not None:
-            await self.browser_session.close()
+            await browser_manager.release_turn_session(
+                self.browser_session,
+                keep_alive=self.keep_browser_alive,
+            )
             self.browser_session = None
 
 
@@ -196,30 +203,53 @@ def _compact_browser_ui_result(snap: Dict[str, Any]) -> Dict[str, Any]:
     return res
 
 
+async def _capture_live_preview_events(
+    session: BrowserSession,
+    ui_result: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """Attach live browser session_id to ui_result and capture a live preview frame SSE event."""
+    ui_result["session_id"] = session.session_id
+    try:
+        img_bytes, meta = await session.capture_live_frame(quality=58)
+        return [session.build_frame_event_payload(img_bytes, meta)]
+    except Exception as exc:
+        logger.debug("Live browser frame capture skipped: %s", exc)
+        return []
+
+
 # ── Built-in Browser Tool Handlers ───────────────────────────────────────────
 
 
 async def _handle_browser_open(args: Dict[str, Any], ctx: ToolContext) -> ToolOutcome:
     url = str(args.get("url") or "").strip()
     session = ctx.get_or_create_browser()
+    await session.wait_if_paused()
     snap = await session.open_url(url)
+    ui_res = _compact_browser_ui_result(snap)
+    sse_events = await _capture_live_preview_events(session, ui_res)
     return ToolOutcome(
         llm_text=_format_browser_snapshot_for_llm(snap),
-        ui_result=_compact_browser_ui_result(snap),
+        ui_result=ui_res,
+        sse_events=sse_events,
     )
 
 
 async def _handle_browser_snapshot(args: Dict[str, Any], ctx: ToolContext) -> ToolOutcome:
     session = ctx.get_or_create_browser()
+    await session.wait_if_paused()
     snap = await session.snapshot()
+    ui_res = _compact_browser_ui_result(snap)
+    sse_events = await _capture_live_preview_events(session, ui_res)
     return ToolOutcome(
         llm_text=_format_browser_snapshot_for_llm(snap),
-        ui_result=_compact_browser_ui_result(snap),
+        ui_result=ui_res,
+        sse_events=sse_events,
     )
 
 
 async def _handle_browser_click(args: Dict[str, Any], ctx: ToolContext) -> ToolOutcome:
     session = ctx.get_or_create_browser()
+    await session.wait_if_paused()
     element_id = args.get("element_id")
     if element_id is not None:
         try:
@@ -231,14 +261,18 @@ async def _handle_browser_click(args: Dict[str, Any], ctx: ToolContext) -> ToolO
         text=args.get("text"),
         selector=args.get("selector"),
     )
+    ui_res = _compact_browser_ui_result(snap)
+    sse_events = await _capture_live_preview_events(session, ui_res)
     return ToolOutcome(
         llm_text=_format_browser_snapshot_for_llm(snap),
-        ui_result=_compact_browser_ui_result(snap),
+        ui_result=ui_res,
+        sse_events=sse_events,
     )
 
 
 async def _handle_browser_type(args: Dict[str, Any], ctx: ToolContext) -> ToolOutcome:
     session = ctx.get_or_create_browser()
+    await session.wait_if_paused()
     text = str(args.get("text") or "")
     element_id = args.get("element_id")
     if element_id is not None:
@@ -255,34 +289,46 @@ async def _handle_browser_type(args: Dict[str, Any], ctx: ToolContext) -> ToolOu
         press_enter=press_enter,
         clear_first=clear_first,
     )
+    ui_res = _compact_browser_ui_result(snap)
+    sse_events = await _capture_live_preview_events(session, ui_res)
     return ToolOutcome(
         llm_text=_format_browser_snapshot_for_llm(snap),
-        ui_result=_compact_browser_ui_result(snap),
+        ui_result=ui_res,
+        sse_events=sse_events,
     )
 
 
 async def _handle_browser_scroll(args: Dict[str, Any], ctx: ToolContext) -> ToolOutcome:
     session = ctx.get_or_create_browser()
+    await session.wait_if_paused()
     direction = str(args.get("direction") or "down")
     amount = int(args.get("amount") or 700)
     snap = await session.scroll(direction=direction, amount=amount)
+    ui_res = _compact_browser_ui_result(snap)
+    sse_events = await _capture_live_preview_events(session, ui_res)
     return ToolOutcome(
         llm_text=_format_browser_snapshot_for_llm(snap),
-        ui_result=_compact_browser_ui_result(snap),
+        ui_result=ui_res,
+        sse_events=sse_events,
     )
 
 
 async def _handle_browser_back(args: Dict[str, Any], ctx: ToolContext) -> ToolOutcome:
     session = ctx.get_or_create_browser()
+    await session.wait_if_paused()
     snap = await session.go_back()
+    ui_res = _compact_browser_ui_result(snap)
+    sse_events = await _capture_live_preview_events(session, ui_res)
     return ToolOutcome(
         llm_text=_format_browser_snapshot_for_llm(snap),
-        ui_result=_compact_browser_ui_result(snap),
+        ui_result=ui_res,
+        sse_events=sse_events,
     )
 
 
 async def _handle_browser_screenshot(args: Dict[str, Any], ctx: ToolContext) -> ToolOutcome:
     session = ctx.get_or_create_browser()
+    await session.wait_if_paused()
     full_page = bool(args.get("full_page", False))
     img_bytes, meta = await session.screenshot(full_page=full_page)
     b64 = base64.b64encode(img_bytes).decode("ascii")
@@ -306,9 +352,11 @@ async def _handle_browser_screenshot(args: Dict[str, Any], ctx: ToolContext) -> 
             "prompt": stored["prompt"],
             "provider": "browser",
             "model": "playwright",
-        }
+        },
+        session.build_frame_event_payload(img_bytes, session.get_state()),
     ]
     ui_res = {
+        "session_id": session.session_id,
         "url": meta.get("url", ""),
         "title": meta.get("title", ""),
         "image_id": image_id,

@@ -45,7 +45,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getToolArgsSummary, getToolLabel, isBrowserTool } from "./toolLabels";
-import type { Message } from "@/types";
+import { LiveBrowserCard } from "./LiveBrowserCard";
+import type { BrowserFrameState, Message, ToolInvocation } from "@/types";
 
 /** 单条消息气泡（Markdown 与富媒体渲染见 ./markdown）。 */
 
@@ -67,6 +68,8 @@ interface ChatMessageItemProps {
   siblingCount?: number;
   siblingIds?: string[];
   onSwitchBranch?: (targetMessageId: string) => void;
+  recentBrowserFrames?: Record<string, BrowserFrameState>;
+  onOpenBrowserSession?: (frame: BrowserFrameState) => void;
 }
 
 function BranchNavigator({
@@ -256,6 +259,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   siblingCount,
   siblingIds,
   onSwitchBranch,
+  recentBrowserFrames,
+  onOpenBrowserSession,
 }: ChatMessageItemProps) {
   const { t, fmt } = useI18n();
   const isUser = msg.role === "user";
@@ -268,6 +273,26 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     if (msg.attachments && msg.attachments.length > 0) return null;
     return parseUserMessage(msg.content);
   }, [msg.content, msg.attachments]);
+
+  const latestBrowserFrame = React.useMemo<BrowserFrameState | null>(() => {
+    const invocations: ToolInvocation[] = msg.toolInvocations ?? [];
+    if (invocations.length === 0 || !recentBrowserFrames) return null;
+    for (let i = invocations.length - 1; i >= 0; i--) {
+      const ti: ToolInvocation = invocations[i];
+      if (
+        isBrowserTool(ti.toolName) &&
+        ti.result &&
+        typeof ti.result === "object" &&
+        "session_id" in ti.result &&
+        ti.result.session_id
+      ) {
+        const sid = String(ti.result.session_id);
+        const cached = recentBrowserFrames[sid];
+        if (cached) return cached;
+      }
+    }
+    return null;
+  }, [msg.toolInvocations, recentBrowserFrames]);
 
   // 编辑期间告诉页面别用服务端数据覆盖 messages
   React.useEffect(() => {
@@ -507,6 +532,15 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     })}
                   </div>
                 </details>
+              )}
+
+              {latestBrowserFrame && onOpenBrowserSession && (
+                <LiveBrowserCard
+                  frame={latestBrowserFrame}
+                  isLive={false}
+                  onOpenTakeover={onOpenBrowserSession}
+                  className="mb-2.5"
+                />
               )}
 
               {msg.generatedImages && msg.generatedImages.length > 0 && (

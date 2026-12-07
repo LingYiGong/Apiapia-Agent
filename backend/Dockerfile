@@ -6,17 +6,24 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Only install curl for health checks (psycopg2-binary and packages use pre-compiled wheels)
+# Install curl (healthcheck), libatomic1 (required by Playwright's bundled Node driver on slim),
+# ca-certificates, and CJK fonts so Chinese/Japanese webpage screenshots render cleanly.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    ca-certificates \
+    libatomic1 \
+    fonts-wqy-zenhei \
     && rm -rf /var/lib/apt/lists/*
 
 # Install python dependencies with pip cache mount for fast rebuilds
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --upgrade pip && \
-    pip install -r requirements.txt && \
-    playwright install --with-deps chromium
+    pip install -r requirements.txt
+
+# Install Chromium and its OS runtime dependencies for the built-in browser agent
+RUN python -m playwright install --with-deps chromium && \
+    rm -rf /var/lib/apt/lists/*
 
 # Create directory for Mem0 history persistence
 RUN mkdir -p /app/data/mem0

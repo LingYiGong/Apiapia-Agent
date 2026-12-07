@@ -36,6 +36,7 @@ import {
   AttachmentItem,
   SearchResultItem,
   ToolInvocation,
+  BrowserFrameState,
 } from "@/types";
 import { parseMobileTab, NAV_ITEMS, type MobileTab } from "@/config/navigation";
 import { isBelowMd } from "@/lib/mediaQuery";
@@ -68,6 +69,7 @@ interface ActiveStreamSession {
   searchStatus: { state: "idle" | "searching" | "done"; query?: string; count?: number };
   suggestions: string[] | null;
   toolInvocations: ToolInvocation[];
+  browserFrame?: BrowserFrameState | null;
   generatedImages: import("@/types").GeneratedImage[];
   generatedVideos: import("@/types").GeneratedVideo[];
   memoryUpdated?: string[];
@@ -366,6 +368,8 @@ export default function ChatPage({
   }>({ state: "idle" });
   const [streamingSearchResults, setStreamingSearchResults] = useState<SearchResultItem[] | null>(null);
   const [streamingToolInvocations, setStreamingToolInvocations] = useState<ToolInvocation[]>([]);
+  const [streamingBrowserFrame, setStreamingBrowserFrame] = useState<BrowserFrameState | null>(null);
+  const [recentBrowserFrames, setRecentBrowserFrames] = useState<Record<string, BrowserFrameState>>({});
   const [isStreaming, setIsStreaming] = useState(false);
   isStreamingStateRef.current = isStreaming;
   const [streamingContent, setStreamingContent] = useState("");
@@ -451,6 +455,7 @@ export default function ChatPage({
     setSearchStatus({ state: "idle" });
     setStreamingSearchResults(null);
     setStreamingToolInvocations([]);
+    setStreamingBrowserFrame(null);
   }, [clearStreamIntervals]);
 
   const resetStreamingState = useCallback(() => {
@@ -827,6 +832,7 @@ export default function ChatPage({
         setSearchStatus({ state: "idle" });
         setStreamingSearchResults(null);
         setStreamingToolInvocations([]);
+        setStreamingBrowserFrame(null);
       }
 
       activeStreamsRef.current.delete(session.tempKey);
@@ -948,6 +954,7 @@ export default function ChatPage({
         setSearchStatus(activeStream.searchStatus);
         setStreamingSearchResults(activeStream.searchResults);
         setStreamingToolInvocations([...activeStream.toolInvocations]);
+        setStreamingBrowserFrame(activeStream.browserFrame || null);
         setStreamingContent(activeStream.displayedContent || activeStream.targetContent);
         startTypewriter(activeStream);
       }
@@ -1335,6 +1342,7 @@ export default function ChatPage({
       setSearchStatus({ state: "idle" });
       setStreamingSearchResults(null);
       setStreamingToolInvocations([]);
+      setStreamingBrowserFrame(null);
       setStreamStartedAt(session.startTime);
 
       startTypewriter(session);
@@ -1595,6 +1603,14 @@ export default function ChatPage({
                 model: data.model,
               });
             },
+            onBrowserFrame: (data) => {
+              if (session.stopRequested) return;
+              session.browserFrame = data;
+              setRecentBrowserFrames((prev) => ({ ...prev, [data.session_id]: data }));
+              if (isSessionActive(session)) {
+                setStreamingBrowserFrame(data);
+              }
+            },
             onToken: (token) => {
               if (session.stopRequested) return;
               if (session.firstTokenTime === null) {
@@ -1657,6 +1673,7 @@ export default function ChatPage({
                 setSearchStatus({ state: "idle" });
                 setStreamingSearchResults(null);
                 setStreamingToolInvocations([]);
+                setStreamingBrowserFrame(null);
                 setSelectedLeafId(assistantMsgId);
                 if (parentMsgId) {
                   setBranchSelections((prev) => ({ ...prev, [parentMsgId]: assistantMsgId }));
@@ -1762,6 +1779,7 @@ export default function ChatPage({
           setSearchStatus({ state: "idle" });
           setStreamingSearchResults(null);
           setStreamingToolInvocations([]);
+          setStreamingBrowserFrame(null);
           setSelectedLeafId(assistantMsgId);
           if (parentMsgId) {
             setBranchSelections((prev) => ({ ...prev, [parentMsgId]: assistantMsgId }));
@@ -2101,6 +2119,14 @@ export default function ChatPage({
                 searchStatus={searchStatus}
                 streamingSearchResults={streamingSearchResults}
                 streamingToolInvocations={streamingToolInvocations}
+                streamingBrowserFrame={streamingBrowserFrame}
+                recentBrowserFrames={recentBrowserFrames}
+                onUpdateBrowserFrame={(updated) => {
+                  setRecentBrowserFrames((prev) => ({ ...prev, [updated.session_id]: updated }));
+                  setStreamingBrowserFrame((cur) =>
+                    cur && cur.session_id === updated.session_id ? updated : cur
+                  );
+                }}
                 loadingMessages={loadingMessages}
                 regenerating={regenerating}
                 onRegenerate={handleRegenerate}
